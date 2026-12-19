@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     llm_model: str = "qwen2.5:3b"
     jwt_secret: str = "change-me"
     jwt_expire_minutes: int = 720
+    jwt_algorithm: str = "HS256"
+    admin_email: str = "admin@safelens.tn"
+    admin_password: str = "Admin@2026"
+    admin_name: str = "Administrateur SafeLens"
 
 
 settings = Settings()
