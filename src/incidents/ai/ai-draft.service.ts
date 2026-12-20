@@ -179,6 +179,7 @@ export class AiDraftService {
     if (!(proposal.place ?? '').trim() && !doc.place) missing.add('place');
     else missing.delete('place');
     if (proposal.type === IncidentType.Other) missing.add('type');
+    else missing.delete('type');
     if (!(proposal.description ?? '').trim()) missing.add('description');
     if (!doc.siteId && !site) missing.add('site');
 
