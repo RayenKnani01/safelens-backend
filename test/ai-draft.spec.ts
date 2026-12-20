@@ -70,6 +70,27 @@ describe('AI draft', () => {
     expect(i.severity).toBe('medium');
   });
 
+  it('recognises the site named in the note and lists the fields left to the inspector', async () => {
+    transcriber.text = 'Fumée noire sur la conduite de gaz au champ d’El Borma.';
+    ai.proposal = { ...ai.proposal, type: 'other', place: '', missing: ['description', 'bogus'] } as any;
+    const id = await incidentWithMedia();
+    const i = await draft(id);
+    expect(i.aiDraft.suggestedSiteName).toBe('Champ d’El Borma');
+    expect(i.aiDraft.suggestedSiteId).toEqual(expect.any(String));
+    // le lieu « Derrick 2 » a été saisi : seul le type reste à préciser (+ description demandée par le LLM)
+    expect(i.aiDraft.missingFields.sort()).toEqual(['description', 'type']);
+    expect(i.aiDraft.missingFields).not.toContain('bogus');
+  });
+
+  it('asks for the site when the note names none, and keeps a place the AI found', async () => {
+    ai.proposal = { ...ai.proposal, place: 'pompe P-102, zone B', missing: [] } as any;
+    const id = await incidentWithMedia();
+    const i = await draft(id);
+    expect(i.aiDraft.suggestedSiteId).toBeNull();
+    expect(i.aiDraft.missingFields).toEqual(['site']);
+    expect(i.aiDraft.proposal.place).toBe('pompe P-102, zone B');
+  });
+
   it('says the AI service is down when neither the note nor the photo could be analysed', async () => {
     ai.detectorReady = false;
     transcriber.fail = true;

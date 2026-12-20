@@ -137,6 +137,14 @@ export class AiDraft {
   @Prop({ type: [Types.ObjectId], default: [] })
   analyzedMedia: Types.ObjectId[];
 
+  /** Champs que la note et les photos ne permettent pas de remplir : à compléter par l'inspecteur. */
+  @Prop({ type: [String], default: [] })
+  missingFields: string[];
+
+  /** Site reconnu dans la note ou le lieu (« El Borma », « Miskar »…). */
+  @Prop({ type: Types.ObjectId, ref: 'Site', default: null })
+  suggestedSiteId: Types.ObjectId | null;
+
   /** Champs gardés tels que proposés par l'IA (traçabilité). */
   @Prop({ type: [String], default: [] })
   acceptedFields: string[];

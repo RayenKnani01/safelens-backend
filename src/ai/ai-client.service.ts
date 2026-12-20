@@ -16,6 +16,11 @@ export interface ReportProposal {
   hazards: string[];
   actions: string[];
   questions: string[];
+  risk_justification?: string;
+  /** Lieu cité dans la note, vide sinon. */
+  place?: string;
+  /** Champs que la note ne permet pas de remplir (type, place, severity, description). */
+  missing?: string[];
 }
 
 /** Le service IA répond « pas disponible » (modèle non entraîné, Ollama arrêté…). */

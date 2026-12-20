@@ -1,3 +1,4 @@
+import { SitesService } from '../../sites/sites.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -40,6 +41,7 @@ export class AiDraftService {
     private readonly incidentsService: IncidentsService,
     private readonly storage: StorageService,
     private readonly ai: AiClientService,
+    private readonly sites: SitesService,
   ) {}
 
   /** Lance la génération en arrière-plan ; le client relit l'incident pour suivre aiDraft.status. */
@@ -86,6 +88,7 @@ export class AiDraftService {
   private empty(): Partial<AiDraft> {
     return {
       status: 'none', error: null, detections: [], detectionRan: false, proposal: null, suggestedSeverity: null,
+      missingFields: [], suggestedSiteId: null,
       riskScore: null, riskReason: null, model: null, generatedAt: null, acceptedAt: null, acceptedBy: null, acceptedFields: [], analyzedMedia: [],
     };
   }
@@ -166,6 +169,15 @@ export class AiDraftService {
     // 3. Gravité proposée par la matrice de risque (déterministe, vérifiable).
     const risk = suggestSeverity(proposal.probability, proposal.consequence, detections.map((d) => d.label));
 
+    // 4. Site cité dans la note ou le lieu, et champs à compléter à la main.
+    const site = await this.sites.matchText(`${transcript} ${proposal.place ?? ''} ${doc.place ?? ''}`).catch(() => null);
+    const missing = new Set<string>((proposal.missing ?? []).filter((f: string) => ['type', 'place', 'severity', 'description'].includes(f)));
+    if (!(proposal.place ?? '').trim() && !doc.place) missing.add('place');
+    else missing.delete('place');
+    if (proposal.type === IncidentType.Other) missing.add('type');
+    if (!(proposal.description ?? '').trim()) missing.add('description');
+    if (!doc.siteId && !site) missing.add('site');
+
     await this.save(id, (d) => {
       d.aiDraft = {
         ...this.empty(),
@@ -176,6 +188,8 @@ export class AiDraftService {
         suggestedSeverity: risk.severity,
         riskScore: risk.score,
         riskReason: risk.reason,
+        missingFields: [...missing],
+        suggestedSiteId: site ? new Types.ObjectId(site.id) : null,
         model,
         generatedAt: new Date(),
         analyzedMedia: (doc.media ?? []).map((m) => m._id),

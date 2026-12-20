@@ -73,6 +73,10 @@ export interface AiDraftResponse {
   generatedAt: Date | null;
   accepted: boolean;
   acceptedFields: string[];
+  /** Champs que l'IA n'a pas pu remplir : à demander à l'inspecteur. */
+  missingFields: string[];
+  suggestedSiteId: string | null;
+  suggestedSiteName: string | null;
   /** Médias (photos, notes) pris en compte par cette analyse. */
   analyzedMedia: string[];
 }
@@ -293,7 +297,7 @@ export class IncidentsService {
       updatedAt: (d as any).updatedAt,
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
-      aiDraft: toAiDraftResponse(d.aiDraft),
+      aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id)),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
@@ -317,7 +321,10 @@ export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse
   };
 }
 
-export function toAiDraftResponse(a: Incident['aiDraft'] | undefined): AiDraftResponse {
+export function toAiDraftResponse(
+  a: Incident['aiDraft'] | undefined,
+  siteName: (id: string | null) => string | null = () => null,
+): AiDraftResponse {
   return {
     status: a?.status ?? 'none',
     error: a?.error ?? null,
@@ -331,6 +338,9 @@ export function toAiDraftResponse(a: Incident['aiDraft'] | undefined): AiDraftRe
     generatedAt: a?.generatedAt ?? null,
     accepted: !!a?.acceptedAt,
     acceptedFields: a?.acceptedFields ?? [],
+    missingFields: a?.missingFields ?? [],
+    suggestedSiteId: a?.suggestedSiteId ? String(a.suggestedSiteId) : null,
+    suggestedSiteName: siteName(a?.suggestedSiteId ? String(a.suggestedSiteId) : null),
     analyzedMedia: (a?.analyzedMedia ?? []).map(String),
   };
 }

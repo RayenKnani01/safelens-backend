@@ -17,6 +17,6 @@ export class AcceptAiDraftDto {
   severity?: Severity;
 
   /** Champs gardés tels que l'IA les a proposés ; par défaut, ceux envoyés ci-dessus. */
-  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsIn(['title', 'description', 'type', 'severity'], { each: true })
+  @IsOptional() @IsArray() @ArrayMaxSize(6) @IsIn(['title', 'description', 'type', 'severity', 'place', 'site'], { each: true })
   fields?: string[];
 }

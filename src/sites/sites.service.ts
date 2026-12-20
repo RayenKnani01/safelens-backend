@@ -63,6 +63,23 @@ export class SitesService implements OnApplicationBootstrap {
     return out.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
   }
 
+  /**
+   * Site cité dans un texte libre (transcription, lieu) : nom significatif ou code, sans accents ni casse.
+   * « borma », « El Borma » → Champ d'El Borma ; « Miskar » → Champ de Miskar. Retourne null si rien ou ambigu.
+   */
+  async matchText(text: string): Promise<SiteResponse | null> {
+    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, ' ');
+    const t = ` ${norm(text).replace(/[^a-z0-9]+/g, ' ')} `;
+    if (!t.trim()) return null;
+    const stop = new Set(['champ', 'de', 'd', 'du', 'la', 'le', 'el', 'des', 'offshore', 'terminal', 'usine', 'traitement', 'gaz', 'raffinerie', 'siege', 'site']);
+    const hits = (await this.list()).filter((s) => {
+      const words = norm(s.name).replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !stop.has(w));
+      const code = s.code ? norm(s.code) : '';
+      return words.some((w) => t.includes(` ${w} `)) || (code.length >= 3 && t.includes(` ${code} `));
+    });
+    return hits.length === 1 ? hits[0] : null;
+  }
+
   async exists(id: string): Promise<boolean> {
     const d = (await this.sites.findById(id).exec()) as any;
     if (d) this.names.set(String(d._id), d.name);
