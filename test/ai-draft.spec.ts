@@ -68,6 +68,16 @@ describe('AI draft', () => {
     expect(i.severity).toBe('medium');
   });
 
+  it('does not invent a report from a photo with nothing detected and no voice note', async () => {
+    ai.detectorReady = false;
+    const id = (await http().post('/incidents').set(as('inspector')).send({})).body.id;
+    await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', JPEG, { filename: 'p.jpg', contentType: 'image/jpeg' }).expect(201);
+    const i = await draft(id);
+    expect(i.aiDraft.status).toBe('unavailable');
+    expect(i.aiDraft.error).toMatch(/note vocale/);
+    expect(ai.reportCalls).toHaveLength(0);
+  });
+
   it('works on an untitled draft and records what it analysed', async () => {
     const id = (await http().post('/incidents').set(as('inspector')).send({})).body.id;
     await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', JPEG, { filename: 'p.jpg', contentType: 'image/jpeg' }).expect(201);

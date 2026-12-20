@@ -126,6 +126,21 @@ export class AiDraftService {
       .map((m) => m.transcript.text)
       .join(' ')
       .trim();
+    if (!transcript && detections.length === 0) {
+      // Rien à donner au LLM : pas de proposition inventée.
+      await this.save(id, (d) => {
+        d.aiDraft = {
+          ...this.empty(),
+          status: 'unavailable',
+          detectionRan,
+          error: detectionRan
+            ? 'Rien de particulier repéré sur les photos : ajoutez une note vocale pour que l’IA rédige le rapport.'
+            : 'Analyse des photos pas encore disponible : ajoutez une note vocale pour que l’IA rédige le rapport.',
+          analyzedMedia: (doc.media ?? []).map((m) => m._id),
+        } as AiDraft;
+      });
+      return;
+    }
     const { proposal, model } = await this.ai.report({
       transcript,
       detections: detections.map((d) => ({ label: d.label, confidence: d.confidence })),
