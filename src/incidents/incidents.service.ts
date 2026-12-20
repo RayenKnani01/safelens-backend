@@ -13,6 +13,16 @@ import {
 import { Incident, IncidentDocument, MediaItem } from './incident.schema';
 import { MediaKind, TranscriptStatus } from './media/media.types';
 
+export interface SiteSummary {
+  siteId: string | null;
+  siteName: string | null;
+  total: number;
+  open: number;
+  toValidate: number;
+  criticalOpen: number;
+  maxOpenSeverity: Severity | null;
+}
+
 export interface IncidentResponse {
   id: string;
   reference: string;
@@ -86,6 +96,32 @@ export class IncidentsService {
   ) {}
 
   // ---------- lecture ----------
+
+  /**
+   * Incidents visibles regroupés par site (carte du tableau de bord) :
+   * total, ouverts (ni brouillon ni clôturé), à valider, critiques ouverts, gravité ouverte la plus haute.
+   */
+  async bySite(user: AuthUser): Promise<SiteSummary[]> {
+    const filter: FilterQuery<Incident> = { status: { $ne: IncidentStatus.Draft } };
+    if (!SEE_ALL_ROLES.includes(user.role)) filter.reporterId = new Types.ObjectId(user.id);
+    const docs = (await this.incidents.find(filter).exec()) as any[];
+    const rank = [Severity.Low, Severity.Medium, Severity.High, Severity.Critical];
+    const out = new Map<string, SiteSummary>();
+    for (const d of docs) {
+      const key = d.siteId ? String(d.siteId) : 'none';
+      const s = out.get(key) ?? { siteId: d.siteId ? key : null, siteName: this.sites.name(d.siteId ? key : null), total: 0, open: 0, toValidate: 0, criticalOpen: 0, maxOpenSeverity: null };
+      s.total++;
+      const open = d.status !== IncidentStatus.Closed;
+      if (open) {
+        s.open++;
+        if (d.severity === Severity.Critical) s.criticalOpen++;
+        if (!s.maxOpenSeverity || rank.indexOf(d.severity) > rank.indexOf(s.maxOpenSeverity)) s.maxOpenSeverity = d.severity;
+      }
+      if (d.status === IncidentStatus.Submitted) s.toValidate++;
+      out.set(key, s);
+    }
+    return [...out.values()].sort((a, b) => b.open - a.open || b.total - a.total);
+  }
 
   async list(user: AuthUser, q: ListIncidentsQuery): Promise<Page<IncidentResponse>> {
     const filter: FilterQuery<Incident> = {};

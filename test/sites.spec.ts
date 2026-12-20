@@ -49,4 +49,19 @@ describe('Sites', () => {
   it('computes great-circle distances', () => {
     expect(Math.round(distanceKm({ lat: 36.8065, lng: 10.1815 }, { lat: 34.7406, lng: 10.7603 }))).toBe(236); // Tunis–Sfax
   });
+
+  it('summarises visible incidents per site for the dashboard map', async () => {
+    const sites = (await http().get('/sites').set('Authorization', `Bearer ${token}`)).body;
+    const msk = sites.find((s: any) => s.code === 'MSK').id;
+    const ebm = sites.find((s: any) => s.code === 'EBM').id;
+    const auth = { Authorization: `Bearer ${token}` };
+    await http().post('/incidents').set(auth).send({ title: 'Fuite A', siteId: msk, severity: 'critical', submit: true }).expect(201);
+    await http().post('/incidents').set(auth).send({ title: 'Fuite B', siteId: msk, severity: 'low', submit: true }).expect(201);
+    await http().post('/incidents').set(auth).send({ title: 'Brouillon', siteId: ebm }).expect(201); // brouillon : ignoré
+    await http().post('/incidents').set(auth).send({ title: 'Sans site', submit: true }).expect(201);
+    const r = await http().get('/incidents/stats/by-site').set(auth).expect(200);
+    expect(r.body[0]).toEqual({ siteId: msk, siteName: 'Champ de Miskar (offshore)', total: 2, open: 2, toValidate: 2, criticalOpen: 1, maxOpenSeverity: 'critical' });
+    expect(r.body.find((s: any) => s.siteId === null)).toMatchObject({ total: 1 });
+    expect(r.body.find((s: any) => s.siteId === ebm)).toBeUndefined();
+  });
 });
