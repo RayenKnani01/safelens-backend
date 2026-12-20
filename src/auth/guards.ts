@@ -1,0 +1,56 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { IS_PUBLIC, ROLES } from '../common/decorators';
+import { Role } from '../common/role.enum';
+import { UsersService } from '../users/users.service';
+
+/** Global : toute route exige un JWT valide, sauf @Public(). */
+@Injectable()
+export class JwtAuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly jwt: JwtService,
+    private readonly users: UsersService,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
+    if (isPublic) return true;
+
+    const req = ctx.switchToHttp().getRequest();
+    const [scheme, token] = (req.headers.authorization ?? '').split(' ');
+    if (scheme?.toLowerCase() !== 'bearer' || !token) throw this.denied();
+
+    let payload: { sub: string };
+    try {
+      payload = await this.jwt.verifyAsync(token);
+    } catch {
+      throw this.denied();
+    }
+    // Relit l'utilisateur : un compte désactivé ou un rôle modifié s'applique immédiatement.
+    const user = await this.users.findById(payload.sub);
+    if (!user || !user.isActive) throw this.denied();
+    req.user = { id: String(user._id), role: user.role };
+    req.userDoc = user;
+    return true;
+  }
+
+  private denied() {
+    return new UnauthorizedException('Identifiants invalides ou session expirée');
+  }
+}
+
+/** Global : vérifie @Roles(...) après JwtAuthGuard. */
+@Injectable()
+export class RolesGuard implements CanActivate {
+  constructor(private readonly reflector: Reflector) {}
+
+  canActivate(ctx: ExecutionContext): boolean {
+    const roles = this.reflector.getAllAndOverride<Role[]>(ROLES, [ctx.getHandler(), ctx.getClass()]);
+    if (!roles?.length) return true;
+    const user = ctx.switchToHttp().getRequest().user;
+    if (!user || !roles.includes(user.role)) throw new ForbiddenException('Accès refusé pour ce rôle');
+    return true;
+  }
+}
