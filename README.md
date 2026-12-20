@@ -1,31 +1,44 @@
 # SafeLens Backend
-FastAPI API for SafeLens (HSE inspection platform, ETAP PFE).
+NestJS + MongoDB (Atlas) API for SafeLens — HSE inspection platform, ETAP PFE.
 
-## Run locally
+## 1. Create the free database (once)
+1. Sign up at **cloud.mongodb.com** → create a **free M0** cluster.
+2. **Database Access** → add a user (username + password).
+3. **Network Access** → add your IP (or `0.0.0.0/0` for development only).
+4. **Connect → Drivers** → copy the URI and add `/safelens` before the `?`.
+
+## 2. Run
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env            # set JWT_SECRET, ADMIN_PASSWORD
-alembic upgrade head            # create / update tables
-python -m app.scripts.seed      # admin + 1 demo user per role
-uvicorn app.main:app --reload   # http://localhost:8000/docs
-pytest
+npm install
+cp .env.example .env     # paste MONGODB_URI, set JWT_SECRET and ADMIN_PASSWORD
+npm run seed             # admin + demo site + 1 demo user per role
+npm run start:dev        # http://localhost:8000/docs
+npm test
 ```
-With Docker (full stack), use the `safelens` hub repo.
+Optional, against a real database (it is wiped, use a separate one):
+`MONGODB_URI_TEST="mongodb+srv://.../safelens_test" npm test`
 
 ## Auth (Sprint 1)
 | Endpoint | Who | What |
 |---|---|---|
-| `POST /auth/login` | all | JSON `{email, password}` → JWT |
-| `POST /auth/token` | all | OAuth2 form (Swagger "Authorize") |
+| `POST /auth/login` | public | `{email, password}` → `{accessToken, tokenType, expiresIn}` |
 | `GET /auth/me` | logged in | current profile |
-| `POST /auth/me/password` | logged in | change password |
-| `GET/POST /users`, `PATCH /users/{id}` | admin | manage accounts and roles |
+| `POST /auth/me/password` | logged in | `{currentPassword, newPassword}` |
+| `GET/POST /users`, `PATCH /users/:id` | admin | manage accounts, roles, activation |
 
-Roles: `inspector`, `supervisor`, `hse_manager`, `admin`, `viewer`.
-Protect a route: `dependencies=[Depends(require_roles(Role.supervisor, Role.hse_manager))]`.
+Every route needs a JWT except those marked `@Public()`. Restrict by role with `@Roles(Role.Supervisor, Role.HseManager)`.
+Roles: `inspector`, `supervisor`, `hse_manager`, `admin`, `viewer`. JSON fields are camelCase; ids are MongoDB ObjectId strings.
 
 Demo accounts (password `Demo@2026`): `inspecteur@`, `superviseur@`, `hse@`, `direction@safelens.tn`.
 
-## Migrations
-After changing `app/models`: `alembic revision --autogenerate -m "what changed"`, review it, then `alembic upgrade head`.
+## Structure
+```
+src/
+  main.ts, app.module.ts, config.ts, setup.ts
+  common/      roles enum, @Public @Roles @CurrentUser
+  auth/        login, JWT, global guards
+  users/       schema, service, admin controller
+  sites/       site schema
+  database/    seed script
+test/          API tests (in-memory model) + optional real-MongoDB test
+```
