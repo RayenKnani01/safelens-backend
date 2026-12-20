@@ -44,6 +44,8 @@ export interface MediaResponse {
   /** Chemin à appeler avec le jeton (GET). */
   url: string;
   transcript: { status: TranscriptStatus; text: string; language: string | null; error: string | null };
+  /** Langue choisie pour une note vocale (fr, ar, en) ; null = automatique. */
+  spokenLanguage: string | null;
 }
 
 export interface AiDraftResponse {
@@ -265,6 +267,7 @@ export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse
     createdAt: m.createdAt,
     url: `/incidents/${incidentId}/media/${String(m._id)}`,
     transcript: { status: t.status, text: t.text ?? '', language: t.language ?? null, error: t.error ?? null },
+    spokenLanguage: m.spokenLanguage ?? null,
   };
 }
 

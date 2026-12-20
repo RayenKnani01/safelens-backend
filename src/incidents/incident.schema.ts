@@ -71,6 +71,10 @@ export class MediaItem {
 
   @Prop({ type: Transcript, default: () => ({ status: TranscriptStatus.None }) })
   transcript: Transcript;
+
+  /** Langue parlée choisie par l'inspecteur pour une note vocale (fr, ar, en) ; null = détection automatique. */
+  @Prop({ type: String, default: null })
+  spokenLanguage: string | null;
 }
 export const MediaItemSchema = SchemaFactory.createForClass(MediaItem);
 

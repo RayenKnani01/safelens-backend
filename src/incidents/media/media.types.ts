@@ -1,3 +1,6 @@
+/** Langues de note vocale proposées à l'inspecteur. */
+export const SPOKEN_LANGUAGES = ['fr', 'ar', 'en'] as const;
+
 export enum MediaKind {
   Photo = 'photo',
   Audio = 'audio',

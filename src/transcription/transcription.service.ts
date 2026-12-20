@@ -21,9 +21,11 @@ export class TranscriptionService {
     return this.baseUrl.length > 0;
   }
 
-  async transcribe(audio: Buffer, filename: string, mimeType: string): Promise<TranscriptionResult> {
+  /** [language] : fr, ar ou en choisi par l'inspecteur ; null = détection automatique. */
+  async transcribe(audio: Buffer, filename: string, mimeType: string, language: string | null = null): Promise<TranscriptionResult> {
     const form = new FormData();
     form.append('file', new Blob([new Uint8Array(audio)], { type: mimeType }), filename);
+    if (language) form.append('language', language);
     const res = await fetch(`${this.baseUrl}/transcribe`, {
       method: 'POST',
       body: form,

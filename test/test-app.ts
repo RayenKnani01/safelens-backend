@@ -57,10 +57,12 @@ export class FakeAi {
 export class FakeTranscriber {
   enabled = true;
   calls = 0;
+  languages: (string | null)[] = [];
   fail = false;
   text = 'Fuite d’huile sur la pompe, zone B.';
-  async transcribe(): Promise<TranscriptionResult> {
+  async transcribe(_a?: Buffer, _f?: string, _m?: string, language: string | null = null): Promise<TranscriptionResult> {
     this.calls++;
+    this.languages.push(language);
     await new Promise((r) => setTimeout(r, 5));
     if (this.fail) throw new Error('service indisponible');
     return { text: this.text, language: 'fr', duration: 3.2 };
