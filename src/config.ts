@@ -5,7 +5,7 @@ export default () => {
     throw new Error('JWT_SECRET doit être défini en production');
   }
   return {
-    port: parseInt(env.PORT ?? '8000', 10),
+    port: parseInt(env.PORT ?? '3000', 10),
     mongodbUri: env.MONGODB_URI ?? 'mongodb://localhost:27017/safelens',
     jwtSecret: env.JWT_SECRET ?? 'change-me',
     jwtExpiresMinutes: parseInt(env.JWT_EXPIRES_MINUTES ?? '720', 10),

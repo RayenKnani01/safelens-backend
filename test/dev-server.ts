@@ -31,5 +31,5 @@ import { FakeModel } from './fake-model';
   await users.create({ fullName: 'Administrateur SafeLens', email: 'admin@safelens.tn', password: 'Admin@2026', role: Role.Admin });
   for (const [n, e, r] of [['Inspecteur Démo','inspecteur@safelens.tn',Role.Inspector],['Superviseur Démo','superviseur@safelens.tn',Role.Supervisor],['Responsable HSE Démo','hse@safelens.tn',Role.HseManager],['Direction Démo','direction@safelens.tn',Role.Viewer]] as [string,string,Role][])
     await users.create({ fullName: n, email: e, password: 'Demo@2026', role: r });
-  await app.listen(8000); console.log('up');
+  await app.listen(3000); console.log('up');
 })();

@@ -12,7 +12,7 @@ NestJS + MongoDB (Atlas) API for SafeLens — HSE inspection platform, ETAP PFE.
 npm install
 cp .env.example .env     # paste MONGODB_URI, set JWT_SECRET and ADMIN_PASSWORD
 npm run seed             # admin + demo site + 1 demo user per role
-npm run start:dev        # http://localhost:8000/docs
+npm run start:dev        # http://localhost:3000/docs
 npm test
 ```
 No database yet? `npm run start:mem` runs the API with in-memory data and the demo accounts (lost on stop).
