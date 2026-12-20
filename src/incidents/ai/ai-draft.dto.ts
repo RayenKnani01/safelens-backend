@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsEnum, IsIn, IsOptional, IsString, Length, MaxLength } from 'class-validator';
 import { IncidentType, Severity } from '../incident.enums';
 
 /** Ce que l'inspecteur garde (éventuellement corrigé) du brouillon de l'IA. */
@@ -15,4 +15,8 @@ export class AcceptAiDraftDto {
 
   @ApiPropertyOptional({ enum: Severity }) @IsOptional() @IsEnum(Severity)
   severity?: Severity;
+
+  /** Champs gardés tels que l'IA les a proposés ; par défaut, ceux envoyés ci-dessus. */
+  @IsOptional() @IsArray() @ArrayMaxSize(4) @IsIn(['title', 'description', 'type', 'severity'], { each: true })
+  fields?: string[];
 }

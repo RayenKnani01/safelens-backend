@@ -68,6 +68,37 @@ describe('AI draft', () => {
     expect(i.severity).toBe('medium');
   });
 
+  it('works on an untitled draft and records what it analysed', async () => {
+    const id = (await http().post('/incidents').set(as('inspector')).send({})).body.id;
+    await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', JPEG, { filename: 'p.jpg', contentType: 'image/jpeg' }).expect(201);
+    const i = await draft(id);
+    expect(i.aiDraft.status).toBe('done');
+    expect(i.aiDraft.analyzedMedia).toEqual([i.media[0].id]);
+    expect(ai.reportCalls[0].title).toBeUndefined();
+    expect(ai.reportCalls[0].type_hint).toBeUndefined();
+  });
+
+  it('runs again when a photo is added while the analysis is running', async () => {
+    const id = await incidentWithMedia();
+    await http().post(`/incidents/${id}/ai-draft`).set(as('inspector')).expect(202);
+    await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', JPEG, { filename: 'p2.jpg', contentType: 'image/jpeg' }).expect(201);
+    await http().post(`/incidents/${id}/ai-draft`).set(as('inspector')).expect(202); // pendant la génération
+    for (let k = 0; k < 5; k++) await settle();
+    const i = (await http().get(`/incidents/${id}`).set(as('inspector'))).body;
+    expect(ai.reportCalls).toHaveLength(2);
+    expect(i.aiDraft.status).toBe('done');
+    expect(i.aiDraft.analyzedMedia).toHaveLength(3);
+  });
+
+  it('records which proposed fields the inspector kept', async () => {
+    const id = await incidentWithMedia();
+    await draft(id);
+    const r = await http().post(`/incidents/${id}/ai-draft/accept`).set(as('inspector'))
+      .send({ title: 'Ouvrier sans casque près du derrick', type: 'ppe', fields: ['title', 'type'] }).expect(200);
+    expect(r.body.aiDraft).toMatchObject({ accepted: true, acceptedFields: ['title', 'type'] });
+    await http().post(`/incidents/${id}/ai-draft/accept`).set(as('inspector')).send({ fields: ['bogus'] }).expect(400);
+  });
+
   it('still drafts without detection when the model is not trained yet', async () => {
     ai.detectorReady = false;
     const i = await draft(await incidentWithMedia());

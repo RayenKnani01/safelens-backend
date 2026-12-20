@@ -58,6 +58,9 @@ export interface AiDraftResponse {
   model: string | null;
   generatedAt: Date | null;
   accepted: boolean;
+  acceptedFields: string[];
+  /** Médias (photos, notes) pris en compte par cette analyse. */
+  analyzedMedia: string[];
 }
 
 export interface Page<T> {
@@ -132,11 +135,12 @@ export class IncidentsService {
       throw new BadRequestException("La date de l'incident ne peut pas être dans le futur");
     }
     const history = [{ at: now, by: reporterId, from: null, to: IncidentStatus.Draft }];
+    if (dto.submit) this.assertComplete(dto.title);
     if (dto.submit) history.push({ at: now, by: reporterId, from: IncidentStatus.Draft as any, to: IncidentStatus.Submitted });
 
     const doc = await this.incidents.create({
       reference: await this.nextReference(occurredAt.getFullYear()),
-      title: dto.title.trim(),
+      title: (dto.title ?? '').trim(),
       description: dto.description?.trim() ?? '',
       type: dto.type ?? IncidentType.Other,
       severity: dto.severity ?? Severity.Medium,
@@ -158,7 +162,8 @@ export class IncidentsService {
       throw new ForbiddenException('Seul le déclarant peut modifier un brouillon ou un rapport renvoyé');
     }
     const { location, siteId, occurredAt, ...rest } = dto;
-    Object.assign(doc, rest);
+    // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur).
+    for (const [k, v] of Object.entries(rest)) if (v !== undefined) (doc as any)[k] = v;
     if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
     if (siteId) doc.siteId = new Types.ObjectId(siteId);
     if (occurredAt) doc.occurredAt = new Date(occurredAt);
@@ -173,6 +178,7 @@ export class IncidentsService {
     if (!this.allowed(rule, doc, user)) throw new ForbiddenException('Votre rôle ne permet pas cette action');
     const comment = dto.comment?.trim();
     if (rule.commentRequired && !comment) throw new BadRequestException('Un commentaire est obligatoire pour cette action');
+    if (dto.to === IncidentStatus.Submitted) this.assertComplete(doc.title);
 
     doc.history.push({ at: new Date(), by: new Types.ObjectId(user.id), from: doc.status, to: dto.to, comment });
     doc.status = dto.to;
@@ -181,6 +187,11 @@ export class IncidentsService {
   }
 
   // ---------- outils ----------
+
+  /** Un rapport envoyé doit avoir un titre. */
+  private assertComplete(title: string | undefined) {
+    if ((title ?? '').trim().length < 3) throw new BadRequestException('Un titre (au moins 3 caractères) est obligatoire pour envoyer le rapport');
+  }
 
   async findVisible(user: AuthUser, id: string): Promise<IncidentDocument> {
     const doc = isValidObjectId(id) ? await this.incidents.findById(id).exec() : null;
@@ -270,5 +281,7 @@ export function toAiDraftResponse(a: Incident['aiDraft'] | undefined): AiDraftRe
     model: a?.model ?? null,
     generatedAt: a?.generatedAt ?? null,
     accepted: !!a?.acceptedAt,
+    acceptedFields: a?.acceptedFields ?? [],
+    analyzedMedia: (a?.analyzedMedia ?? []).map(String),
   };
 }

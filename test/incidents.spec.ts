@@ -80,8 +80,18 @@ describe('Incidents API', () => {
       await create('admin').expect(403);
     });
 
+    it('accepts an untitled draft but refuses to send it without a title', async () => {
+      const { body } = await create('inspector', { title: undefined }).expect(201);
+      expect(body.title).toBe('');
+      expect(body.status).toBe('draft');
+      await move('inspector', body.id, 'submitted').expect(400);
+      await http().patch(`/incidents/${body.id}`).set(as('inspector')).send({ title: 'Fumée noire' }).expect(200);
+      await move('inspector', body.id, 'submitted').expect(200);
+    });
+
     it('validates input', async () => {
-      await create('inspector', { title: 'ab' }).expect(400);
+      await create('inspector', { title: 'ab', submit: true }).expect(400);
+      await create('inspector', { title: 'x'.repeat(151) }).expect(400);
       await create('inspector', { severity: 'apocalyptic' }).expect(400);
       await create('inspector', { location: { lat: 200, lng: 10 } }).expect(400);
       await create('inspector', { clientUuid: 'not-a-uuid' }).expect(400);

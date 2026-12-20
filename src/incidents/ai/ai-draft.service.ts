@@ -18,6 +18,8 @@ export class AiDraftService {
   private readonly log = new Logger(AiDraftService.name);
   /** Générations en cours (tests, arrêt propre). */
   readonly running = new Set<Promise<void>>();
+  /** Demandes arrivées pendant une génération (nouvelle photo ou note) : relancer à la fin. */
+  private readonly rerun = new Set<string>();
 
   constructor(
     @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
@@ -33,7 +35,9 @@ export class AiDraftService {
       throw new ForbiddenException('Seul le déclarant peut demander un brouillon IA, avant l\'envoi');
     }
     const status = doc.aiDraft?.status;
-    if (status !== 'pending') {
+    if (status === 'pending') {
+      this.rerun.add(id);
+    } else {
       const pending = (doc.media ?? []).some((m) => m.transcript?.status === TranscriptStatus.Pending);
       if (pending) throw new BadRequestException('La transcription de la note vocale est encore en cours : réessayez dans quelques secondes');
       await this.save(id, (d) => {
@@ -58,6 +62,7 @@ export class AiDraftService {
       if (dto.severity) d.severity = dto.severity;
       d.aiDraft.acceptedAt = new Date();
       d.aiDraft.acceptedBy = new Types.ObjectId(user.id);
+      d.aiDraft.acceptedFields = dto.fields ?? (['title', 'description', 'type', 'severity'] as const).filter((f) => dto[f] !== undefined);
     });
     return this.incidentsService.get(user, id);
   }
@@ -67,7 +72,7 @@ export class AiDraftService {
   private empty(): Partial<AiDraft> {
     return {
       status: 'none', error: null, detections: [], detectionRan: false, proposal: null, suggestedSeverity: null,
-      riskScore: null, riskReason: null, model: null, generatedAt: null, acceptedAt: null, acceptedBy: null,
+      riskScore: null, riskReason: null, model: null, generatedAt: null, acceptedAt: null, acceptedBy: null, acceptedFields: [], analyzedMedia: [],
     };
   }
 
@@ -80,6 +85,18 @@ export class AiDraftService {
         d.aiDraft.error = String(e.message).slice(0, 300);
       }).catch(() => undefined);
     });
+    this.running.add(job);
+    job.finally(() => {
+      this.running.delete(job);
+      if (this.rerun.delete(id)) this.restart(id);
+    });
+  }
+
+  /** Nouvelle génération après l'ajout d'un média pendant la précédente. */
+  private restart(id: string) {
+    const job = this.save(id, (d) => {
+      if (d.aiDraft) d.aiDraft.status = 'pending';
+    }).then(() => this.run(id), () => undefined);
     this.running.add(job);
     job.finally(() => this.running.delete(job));
   }
@@ -112,9 +129,9 @@ export class AiDraftService {
     const { proposal, model } = await this.ai.report({
       transcript,
       detections: detections.map((d) => ({ label: d.label, confidence: d.confidence })),
-      title: doc.title,
+      title: doc.title || undefined,
       place: doc.place || undefined,
-      type_hint: doc.type,
+      type_hint: doc.type !== IncidentType.Other ? doc.type : undefined,
       language: 'fr',
     });
     if (!TYPES.includes(proposal.type)) proposal.type = IncidentType.Other;
@@ -134,6 +151,7 @@ export class AiDraftService {
         riskReason: risk.reason,
         model,
         generatedAt: new Date(),
+        analyzedMedia: (doc.media ?? []).map((m) => m._id),
       } as AiDraft;
     });
   }

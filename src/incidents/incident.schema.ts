@@ -129,6 +129,13 @@ export class AiDraft {
 
   @Prop({ type: Types.ObjectId, ref: 'User', default: null })
   acceptedBy: Types.ObjectId | null;
+
+  @Prop({ type: [Types.ObjectId], default: [] })
+  analyzedMedia: Types.ObjectId[];
+
+  /** Champs gardés tels que proposés par l'IA (traçabilité). */
+  @Prop({ type: [String], default: [] })
+  acceptedFields: string[];
 }
 
 @Schema({ timestamps: true })
@@ -137,7 +144,8 @@ export class Incident {
   @Prop({ required: true, unique: true })
   reference: string;
 
-  @Prop({ required: true, trim: true })
+  /** Vide possible tant que le rapport est un brouillon ; exigé (≥ 3 caractères) à l'envoi. */
+  @Prop({ default: '', trim: true })
   title: string;
 
   @Prop({ default: '' })
