@@ -28,6 +28,8 @@ run('real MongoDB', () => {
     assertTestDatabase(uri!);
     // Avant d'importer AppModule : la config est lue à l'import, et l'environnement passe avant .env.
     process.env.MONGODB_URI = uri;
+    process.env.STORAGE_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'safelens-mongo-'));
+    process.env.AI_SERVICE_URL = '';
     const { AppModule } = await import('../src/app.module');
     const ref = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const conn = ref.get<Connection>(getConnectionToken());
@@ -76,6 +78,25 @@ run('real MongoDB', () => {
     const back = await srv().get(`/incidents/${a.body.id}`).set(insp).expect(200);
     expect(back.body.history.map((h: any) => h.to)).toEqual(['draft', 'submitted', 'returned']);
     expect(back.body.canEdit).toBe(true);
+  });
+
+  it('stores media on real MongoDB, including concurrent uploads', async () => {
+    const users = app.get(UsersService);
+    await users.create({ fullName: 'Insp2', email: 'insp2@test.tn', password: 'Insp@2026', role: Role.Inspector });
+    const t = (await request(app.getHttpServer()).post('/auth/login').send({ email: 'insp2@test.tn', password: 'Insp@2026' })).body.accessToken;
+    const h = { Authorization: `Bearer ${t}` };
+    const srv = () => request(app.getHttpServer());
+    const id = (await srv().post('/incidents').set(h).send({ title: 'Photos concurrentes' }).expect(201)).body.id;
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(100, 1)]);
+    await Promise.all([0, 1, 2, 3].map((i) =>
+      srv().post(`/incidents/${id}/media`).set(h).attach('file', jpeg, { filename: `p${i}.jpg`, contentType: 'image/jpeg' }).expect(201)));
+    const audio = await srv().post(`/incidents/${id}/media`).set(h)
+      .attach('file', Buffer.alloc(500, 3), { filename: 'n.m4a', contentType: 'audio/mp4' }).expect(201);
+    expect(audio.body.transcript.status).toBe('unavailable');
+    const d = await srv().get(`/incidents/${id}`).set(h).expect(200);
+    expect(d.body.media.filter((m: any) => m.kind === 'photo')).toHaveLength(4);
+    await srv().delete(`/incidents/${id}/media/${audio.body.id}`).set(h).expect(204);
+    expect((await srv().get(`/incidents/${id}`).set(h)).body.media).toHaveLength(4);
   });
 
   it('logs in and lists users', async () => {

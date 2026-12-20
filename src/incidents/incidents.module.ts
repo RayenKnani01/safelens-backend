@@ -5,6 +5,10 @@ import { UsersModule } from '../users/users.module';
 import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
 import { IncidentsService } from './incidents.service';
+import { MediaController } from './media/media.controller';
+import { MediaService } from './media/media.service';
+import { StorageService } from '../storage/storage.service';
+import { TranscriptionService } from '../transcription/transcription.service';
 
 @Module({
   imports: [
@@ -14,8 +18,8 @@ import { IncidentsService } from './incidents.service';
       { name: Counter.name, schema: CounterSchema },
     ]),
   ],
-  controllers: [IncidentsController],
-  providers: [IncidentsService],
+  controllers: [IncidentsController, MediaController],
+  providers: [IncidentsService, MediaService, StorageService, TranscriptionService],
   exports: [IncidentsService],
 })
 export class IncidentsModule {}

@@ -9,7 +9,8 @@ import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto
 import {
   EDITABLE_STATUSES, IncidentStatus, IncidentType, SEE_ALL_ROLES, Severity, TRANSITIONS, TransitionRule,
 } from './incident.enums';
-import { Incident, IncidentDocument } from './incident.schema';
+import { Incident, IncidentDocument, MediaItem } from './incident.schema';
+import { MediaKind, TranscriptStatus } from './media/media.types';
 
 export interface IncidentResponse {
   id: string;
@@ -27,9 +28,21 @@ export interface IncidentResponse {
   createdAt: Date;
   updatedAt: Date;
   history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
+  media: MediaResponse[];
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
+}
+
+export interface MediaResponse {
+  id: string;
+  kind: MediaKind;
+  mimeType: string;
+  size: number;
+  createdAt: Date;
+  /** Chemin à appeler avec le jeton (GET). */
+  url: string;
+  transcript: { status: TranscriptStatus; text: string; language: string | null; error: string | null };
 }
 
 export interface Page<T> {
@@ -154,7 +167,7 @@ export class IncidentsService {
 
   // ---------- outils ----------
 
-  private async findVisible(user: AuthUser, id: string): Promise<IncidentDocument> {
+  async findVisible(user: AuthUser, id: string): Promise<IncidentDocument> {
     const doc = isValidObjectId(id) ? await this.incidents.findById(id).exec() : null;
     // 404 aussi quand l'incident existe mais n'est pas visible : on ne révèle pas son existence.
     if (!doc || (!SEE_ALL_ROLES.includes(user.role) && String(doc.reporterId) !== user.id)) {
@@ -174,11 +187,11 @@ export class IncidentsService {
     return rule.by.some((who) => (who === 'reporter' ? String(doc.reporterId) === user.id : who === user.role));
   }
 
-  private canEdit(doc: IncidentDocument, user: AuthUser): boolean {
+  canEdit(doc: IncidentDocument, user: AuthUser): boolean {
     return String(doc.reporterId) === user.id && EDITABLE_STATUSES.includes(doc.status);
   }
 
-  private lookupUsers(docs: IncidentDocument[]): Promise<UserMap> {
+  lookupUsers(docs: IncidentDocument[]): Promise<UserMap> {
     const ids = new Set<string>();
     for (const d of docs) {
       ids.add(String(d.reporterId));
@@ -187,7 +200,7 @@ export class IncidentsService {
     return this.users.lookup(ids);
   }
 
-  private toResponse(d: IncidentDocument, map: UserMap, user: AuthUser): IncidentResponse {
+  toResponse(d: IncidentDocument, map: UserMap, user: AuthUser): IncidentResponse {
     const coords = d.location?.coordinates;
     return {
       id: String(d._id),
@@ -205,6 +218,7 @@ export class IncidentsService {
       createdAt: (d as any).createdAt,
       updatedAt: (d as any).updatedAt,
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
+      media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
@@ -212,4 +226,17 @@ export class IncidentsService {
       canEdit: this.canEdit(d, user),
     };
   }
+}
+
+export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse {
+  const t = m.transcript ?? { status: TranscriptStatus.None, text: '', language: null, error: null };
+  return {
+    id: String(m._id),
+    kind: m.kind,
+    mimeType: m.mimeType,
+    size: m.size,
+    createdAt: m.createdAt,
+    url: `/incidents/${incidentId}/media/${String(m._id)}`,
+    transcript: { status: t.status, text: t.text ?? '', language: t.language ?? null, error: t.error ?? null },
+  };
 }

@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 import { IncidentStatus, IncidentType, Severity } from './incident.enums';
+import { MediaKind, TranscriptStatus } from './media/media.types';
 
 @Schema({ _id: false })
 export class GeoPoint {
@@ -29,6 +30,49 @@ export class HistoryEntry {
   @Prop()
   comment?: string;
 }
+
+@Schema({ _id: false })
+export class Transcript {
+  @Prop({ type: String, enum: TranscriptStatus, default: TranscriptStatus.None })
+  status: TranscriptStatus;
+
+  @Prop({ default: '' })
+  text: string;
+
+  @Prop({ type: String, default: null })
+  language: string | null;
+
+  @Prop({ type: String, default: null })
+  error: string | null;
+}
+
+@Schema()
+export class MediaItem {
+  _id: Types.ObjectId;
+
+  @Prop({ type: String, enum: MediaKind, required: true })
+  kind: MediaKind;
+
+  /** Clé dans le stockage (disque ou MinIO). */
+  @Prop({ required: true })
+  objectKey: string;
+
+  @Prop({ required: true })
+  mimeType: string;
+
+  @Prop({ required: true })
+  size: number;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  uploadedBy: Types.ObjectId;
+
+  @Prop({ required: true })
+  createdAt: Date;
+
+  @Prop({ type: Transcript, default: () => ({ status: TranscriptStatus.None }) })
+  transcript: Transcript;
+}
+export const MediaItemSchema = SchemaFactory.createForClass(MediaItem);
 
 @Schema({ timestamps: true })
 export class Incident {
@@ -74,6 +118,10 @@ export class Incident {
 
   @Prop({ type: [HistoryEntry], default: [] })
   history: HistoryEntry[];
+
+  /** Photos et notes vocales (fichiers dans le stockage, métadonnées ici). */
+  @Prop({ type: [MediaItemSchema], default: [] })
+  media: MediaItem[];
 }
 
 export type IncidentDocument = HydratedDocument<Incident>;
