@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Counter, CounterSchema } from '../common/counter.schema';
+import { SitesModule } from '../sites/sites.module';
 import { UsersModule } from '../users/users.module';
 import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
@@ -15,6 +16,7 @@ import { TranscriptionService } from '../transcription/transcription.service';
 
 @Module({
   imports: [
+    SitesModule,
     UsersModule,
     MongooseModule.forFeature([
       { name: Incident.name, schema: IncidentSchema },

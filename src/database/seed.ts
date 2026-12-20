@@ -19,9 +19,9 @@ async function run() {
   const users = app.get(UsersService);
   const sites = app.get<Model<Site>>(getModelToken(Site.name));
 
-  const site =
-    (await sites.findOne({ name: 'Site Démo' }).exec()) ??
-    (await sites.create({ name: 'Site Démo', location: 'Tunisie' }));
+  // Sites réels (ajoutés au démarrage) ; l'ancien « Site Démo » n'apparaît plus dans les choix.
+  await sites.updateOne({ name: 'Site Démo' }, { $set: { active: false } }).exec();
+  const site = (await sites.findOne({ code: 'EBM' }).exec())!;
 
   const admin = config.getOrThrow<{ email: string; password: string; name: string }>('admin');
   const all: [string, string, Role, string][] = [

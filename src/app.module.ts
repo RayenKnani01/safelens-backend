@@ -5,7 +5,7 @@ import { AuthModule } from './auth/auth.module';
 import config from './config';
 import { HealthController } from './health/health.controller';
 import { IncidentsModule } from './incidents/incidents.module';
-import { Site, SiteSchema } from './sites/site.schema';
+import { SitesModule } from './sites/sites.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -15,7 +15,7 @@ import { UsersModule } from './users/users.module';
       inject: [ConfigService],
       useFactory: (c: ConfigService) => ({ uri: c.getOrThrow<string>('mongodbUri') }),
     }),
-    MongooseModule.forFeature([{ name: Site.name, schema: SiteSchema }]),
+    SitesModule,
     UsersModule,
     AuthModule,
     IncidentsModule,

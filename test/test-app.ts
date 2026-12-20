@@ -1,3 +1,6 @@
+import { Site } from '../src/sites/site.schema';
+import { SitesController } from '../src/sites/sites.controller';
+import { SitesService } from '../src/sites/sites.service';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -78,13 +81,14 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>),
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
+    sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
   };
   const ref = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController],
     providers: [
       UsersService,
       AuthService,
@@ -97,6 +101,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(User.name), useValue: models.users },
       { provide: getModelToken(Incident.name), useValue: models.incidents },
       { provide: getModelToken(Counter.name), useValue: models.counters },
+      { provide: getModelToken(Site.name), useValue: models.sites },
+      SitesService,
       { provide: APP_GUARD, useClass: JwtAuthGuard },
       { provide: APP_GUARD, useClass: RolesGuard },
     ],

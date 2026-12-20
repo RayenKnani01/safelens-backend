@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Counter } from '../common/counter.schema';
 import { AuthUser } from '../common/decorators';
+import { SitesService } from '../sites/sites.service';
 import { UsersService } from '../users/users.service';
 import { userRef, UserMap, UserRef } from '../users/users.lookup';
 import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
@@ -23,6 +24,7 @@ export interface IncidentResponse {
   location: { lat: number; lng: number } | null;
   place: string;
   siteId: string | null;
+  siteName: string | null;
   reporter: UserRef | null;
   occurredAt: Date;
   createdAt: Date;
@@ -80,6 +82,7 @@ export class IncidentsService {
     @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
     @InjectModel(Counter.name) private readonly counters: Model<Counter>,
     private readonly users: UsersService,
+    private readonly sites: SitesService,
   ) {}
 
   // ---------- lecture ----------
@@ -138,6 +141,7 @@ export class IncidentsService {
     }
     const history = [{ at: now, by: reporterId, from: null, to: IncidentStatus.Draft }];
     if (dto.submit) this.assertComplete(dto.title);
+    if (dto.siteId) await this.assertSite(dto.siteId);
     if (dto.submit) history.push({ at: now, by: reporterId, from: IncidentStatus.Draft as any, to: IncidentStatus.Submitted });
 
     const doc = await this.incidents.create({
@@ -164,6 +168,7 @@ export class IncidentsService {
       throw new ForbiddenException('Seul le déclarant peut modifier un brouillon ou un rapport renvoyé');
     }
     const { location, siteId, occurredAt, ...rest } = dto;
+    if (siteId) await this.assertSite(siteId);
     // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur).
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) (doc as any)[k] = v;
     if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
@@ -189,6 +194,10 @@ export class IncidentsService {
   }
 
   // ---------- outils ----------
+
+  private async assertSite(id: string) {
+    if (!(await this.sites.exists(id))) throw new BadRequestException('Site inconnu ou inactif');
+  }
 
   /** Un rapport envoyé doit avoir un titre. */
   private assertComplete(title: string | undefined) {
@@ -241,6 +250,7 @@ export class IncidentsService {
       location: coords?.length === 2 ? { lng: coords[0], lat: coords[1] } : null,
       place: d.place,
       siteId: d.siteId ? String(d.siteId) : null,
+      siteName: this.sites.name(d.siteId ? String(d.siteId) : null),
       reporter: userRef(map, d.reporterId),
       occurredAt: d.occurredAt,
       createdAt: (d as any).createdAt,
