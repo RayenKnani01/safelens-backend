@@ -1,10 +1,11 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
-import { isValidObjectId, Model } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import { Role } from '../common/role.enum';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
 import { User, UserDocument } from './user.schema';
+import { UserMap } from './users.lookup';
 
 @Injectable()
 export class UsersService {
@@ -49,6 +50,16 @@ export class UsersService {
     if (!user) throw new NotFoundException('Utilisateur introuvable');
     Object.assign(user, dto);
     return user.save();
+  }
+
+  /** Noms des utilisateurs, pour afficher déclarants et historique. */
+  async lookup(ids: Iterable<string>): Promise<UserMap> {
+    const unique = [...new Set([...ids].filter((id) => isValidObjectId(id)))];
+    const map: UserMap = new Map();
+    if (!unique.length) return map;
+    const users = await this.users.find({ _id: { $in: unique.map((id) => new Types.ObjectId(id)) } }).exec();
+    for (const u of users) map.set(String(u._id), { id: String(u._id), fullName: u.fullName });
+    return map;
   }
 
   async setPassword(user: UserDocument, password: string): Promise<void> {

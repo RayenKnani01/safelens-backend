@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './auth/auth.module';
 import config from './config';
 import { HealthController } from './health/health.controller';
+import { IncidentsModule } from './incidents/incidents.module';
 import { Site, SiteSchema } from './sites/site.schema';
 import { UsersModule } from './users/users.module';
 
@@ -17,6 +18,7 @@ import { UsersModule } from './users/users.module';
     MongooseModule.forFeature([{ name: Site.name, schema: SiteSchema }]),
     UsersModule,
     AuthModule,
+    IncidentsModule,
   ],
   controllers: [HealthController],
 })

@@ -1,0 +1,215 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
+import { Counter } from '../common/counter.schema';
+import { AuthUser } from '../common/decorators';
+import { UsersService } from '../users/users.service';
+import { userRef, UserMap, UserRef } from '../users/users.lookup';
+import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
+import {
+  EDITABLE_STATUSES, IncidentStatus, IncidentType, SEE_ALL_ROLES, Severity, TRANSITIONS, TransitionRule,
+} from './incident.enums';
+import { Incident, IncidentDocument } from './incident.schema';
+
+export interface IncidentResponse {
+  id: string;
+  reference: string;
+  title: string;
+  description: string;
+  type: IncidentType;
+  severity: Severity;
+  status: IncidentStatus;
+  location: { lat: number; lng: number } | null;
+  place: string;
+  siteId: string | null;
+  reporter: UserRef | null;
+  occurredAt: Date;
+  createdAt: Date;
+  updatedAt: Date;
+  history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
+  /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
+  allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
+  canEdit: boolean;
+}
+
+export interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+@Injectable()
+export class IncidentsService {
+  constructor(
+    @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
+    @InjectModel(Counter.name) private readonly counters: Model<Counter>,
+    private readonly users: UsersService,
+  ) {}
+
+  // ---------- lecture ----------
+
+  async list(user: AuthUser, q: ListIncidentsQuery): Promise<Page<IncidentResponse>> {
+    const filter: FilterQuery<Incident> = {};
+    if (!SEE_ALL_ROLES.includes(user.role) || q.mine) filter.reporterId = new Types.ObjectId(user.id);
+    if (q.status) {
+      const statuses = q.status.split(',').map((s) => s.trim());
+      const bad = statuses.filter((s) => !Object.values(IncidentStatus).includes(s as IncidentStatus));
+      if (bad.length) throw new BadRequestException(`Statut inconnu : ${bad.join(', ')}`);
+      filter.status = { $in: statuses };
+    }
+    if (q.severity) filter.severity = q.severity;
+    if (q.type) filter.type = q.type;
+    if (q.siteId) filter.siteId = new Types.ObjectId(q.siteId);
+    if (q.from || q.to) {
+      filter.occurredAt = {};
+      if (q.from) filter.occurredAt.$gte = new Date(q.from);
+      if (q.to) filter.occurredAt.$lte = new Date(q.to);
+    }
+    if (q.q?.trim()) {
+      const rx = new RegExp(escapeRegex(q.q.trim()), 'i');
+      filter.$or = [{ reference: rx }, { title: rx }, { description: rx }];
+    }
+
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 20;
+    const [docs, total] = await Promise.all([
+      this.incidents.find(filter).sort({ occurredAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).exec(),
+      this.incidents.countDocuments(filter).exec(),
+    ]);
+    const map = await this.lookupUsers(docs);
+    return { items: docs.map((d) => this.toResponse(d, map, user)), total, page, limit };
+  }
+
+  async get(user: AuthUser, id: string): Promise<IncidentResponse> {
+    const doc = await this.findVisible(user, id);
+    return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  // ---------- écriture ----------
+
+  /** Retourne `created: false` si ce clientUuid a déjà été synchronisé (renvoi hors ligne). */
+  async create(user: AuthUser, dto: CreateIncidentDto): Promise<{ incident: IncidentResponse; created: boolean }> {
+    const reporterId = new Types.ObjectId(user.id);
+    if (dto.clientUuid) {
+      const existing = await this.incidents.findOne({ reporterId, clientUuid: dto.clientUuid }).exec();
+      if (existing) return { incident: this.toResponse(existing, await this.lookupUsers([existing]), user), created: false };
+    }
+
+    const now = new Date();
+    const occurredAt = dto.occurredAt ? new Date(dto.occurredAt) : now;
+    if (occurredAt.getTime() > now.getTime() + 5 * 60_000) {
+      throw new BadRequestException("La date de l'incident ne peut pas être dans le futur");
+    }
+    const history = [{ at: now, by: reporterId, from: null, to: IncidentStatus.Draft }];
+    if (dto.submit) history.push({ at: now, by: reporterId, from: IncidentStatus.Draft as any, to: IncidentStatus.Submitted });
+
+    const doc = await this.incidents.create({
+      reference: await this.nextReference(occurredAt.getFullYear()),
+      title: dto.title.trim(),
+      description: dto.description?.trim() ?? '',
+      type: dto.type ?? IncidentType.Other,
+      severity: dto.severity ?? Severity.Medium,
+      status: dto.submit ? IncidentStatus.Submitted : IncidentStatus.Draft,
+      location: dto.location ? { type: 'Point', coordinates: [dto.location.lng, dto.location.lat] } : null,
+      place: dto.place?.trim() ?? '',
+      siteId: dto.siteId ? new Types.ObjectId(dto.siteId) : null,
+      reporterId,
+      occurredAt,
+      clientUuid: dto.clientUuid ?? null,
+      history,
+    });
+    return { incident: this.toResponse(doc, await this.lookupUsers([doc]), user), created: true };
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateIncidentDto): Promise<IncidentResponse> {
+    const doc = await this.findVisible(user, id);
+    if (!this.canEdit(doc, user)) {
+      throw new ForbiddenException('Seul le déclarant peut modifier un brouillon ou un rapport renvoyé');
+    }
+    const { location, siteId, occurredAt, ...rest } = dto;
+    Object.assign(doc, rest);
+    if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
+    if (siteId) doc.siteId = new Types.ObjectId(siteId);
+    if (occurredAt) doc.occurredAt = new Date(occurredAt);
+    await doc.save();
+    return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  async transition(user: AuthUser, id: string, dto: TransitionDto): Promise<IncidentResponse> {
+    const doc = await this.findVisible(user, id);
+    const rule = TRANSITIONS.find((r) => r.from === doc.status && r.to === dto.to);
+    if (!rule) throw new BadRequestException(`Passage impossible de « ${doc.status} » à « ${dto.to} »`);
+    if (!this.allowed(rule, doc, user)) throw new ForbiddenException('Votre rôle ne permet pas cette action');
+    const comment = dto.comment?.trim();
+    if (rule.commentRequired && !comment) throw new BadRequestException('Un commentaire est obligatoire pour cette action');
+
+    doc.history.push({ at: new Date(), by: new Types.ObjectId(user.id), from: doc.status, to: dto.to, comment });
+    doc.status = dto.to;
+    await doc.save();
+    return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  // ---------- outils ----------
+
+  private async findVisible(user: AuthUser, id: string): Promise<IncidentDocument> {
+    const doc = isValidObjectId(id) ? await this.incidents.findById(id).exec() : null;
+    // 404 aussi quand l'incident existe mais n'est pas visible : on ne révèle pas son existence.
+    if (!doc || (!SEE_ALL_ROLES.includes(user.role) && String(doc.reporterId) !== user.id)) {
+      throw new NotFoundException('Incident introuvable');
+    }
+    return doc;
+  }
+
+  private async nextReference(year: number): Promise<string> {
+    const c = await this.counters
+      .findOneAndUpdate({ _id: `incident-${year}` }, { $inc: { seq: 1 } }, { upsert: true, new: true })
+      .exec();
+    return `INC-${year}-${String(c!.seq).padStart(4, '0')}`;
+  }
+
+  private allowed(rule: TransitionRule, doc: IncidentDocument, user: AuthUser): boolean {
+    return rule.by.some((who) => (who === 'reporter' ? String(doc.reporterId) === user.id : who === user.role));
+  }
+
+  private canEdit(doc: IncidentDocument, user: AuthUser): boolean {
+    return String(doc.reporterId) === user.id && EDITABLE_STATUSES.includes(doc.status);
+  }
+
+  private lookupUsers(docs: IncidentDocument[]): Promise<UserMap> {
+    const ids = new Set<string>();
+    for (const d of docs) {
+      ids.add(String(d.reporterId));
+      for (const h of d.history) ids.add(String(h.by));
+    }
+    return this.users.lookup(ids);
+  }
+
+  private toResponse(d: IncidentDocument, map: UserMap, user: AuthUser): IncidentResponse {
+    const coords = d.location?.coordinates;
+    return {
+      id: String(d._id),
+      reference: d.reference,
+      title: d.title,
+      description: d.description,
+      type: d.type,
+      severity: d.severity,
+      status: d.status,
+      location: coords?.length === 2 ? { lng: coords[0], lat: coords[1] } : null,
+      place: d.place,
+      siteId: d.siteId ? String(d.siteId) : null,
+      reporter: userRef(map, d.reporterId),
+      occurredAt: d.occurredAt,
+      createdAt: (d as any).createdAt,
+      updatedAt: (d as any).updatedAt,
+      history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
+      allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
+        to: r.to,
+        commentRequired: !!r.commentRequired,
+      })),
+      canEdit: this.canEdit(d, user),
+    };
+  }
+}
