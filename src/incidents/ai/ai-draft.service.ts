@@ -171,7 +171,11 @@ export class AiDraftService {
 
     // 4. Site cité dans la note ou le lieu, et champs à compléter à la main.
     const site = await this.sites.matchText(`${transcript} ${proposal.place ?? ''} ${doc.place ?? ''}`).catch(() => null);
+    // Lieu : celui de la note, sinon le site reconnu.
+    if (!(proposal.place ?? '').trim() && site) proposal.place = site.name;
     const missing = new Set<string>((proposal.missing ?? []).filter((f: string) => ['type', 'place', 'severity', 'description'].includes(f)));
+    // La gravité vient toujours de la matrice de risque dès qu'il y a une observation.
+    if (transcript.trim() || detections.length) missing.delete('severity');
     if (!(proposal.place ?? '').trim() && !doc.place) missing.add('place');
     else missing.delete('place');
     if (proposal.type === IncidentType.Other) missing.add('type');

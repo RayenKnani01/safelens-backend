@@ -67,17 +67,39 @@ export class SitesService implements OnApplicationBootstrap {
    * Site cité dans un texte libre (transcription, lieu) : nom significatif ou code, sans accents ni casse.
    * « borma », « El Borma » → Champ d'El Borma ; « Miskar » → Champ de Miskar. Retourne null si rien ou ambigu.
    */
+  /**
+   * Site cité dans un texte (note transcrite, lieu), même mal orthographié par la transcription :
+   * « El Borna », « Achtart », « Miskhar »… Retourne le site le plus proche, ou null si aucun
+   * ou si deux sites sont aussi proches.
+   */
   async matchText(text: string): Promise<SiteResponse | null> {
-    const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’']/g, ' ');
-    const t = ` ${norm(text).replace(/[^a-z0-9]+/g, ' ')} `;
-    if (!t.trim()) return null;
-    const stop = new Set(['champ', 'de', 'd', 'du', 'la', 'le', 'el', 'des', 'offshore', 'terminal', 'usine', 'traitement', 'gaz', 'raffinerie', 'siege', 'site']);
-    const hits = (await this.list()).filter((s) => {
-      const words = norm(s.name).replace(/\(.*?\)/g, ' ').split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !stop.has(w));
-      const code = s.code ? norm(s.code) : '';
-      return words.some((w) => t.includes(` ${w} `)) || (code.length >= 3 && t.includes(` ${code} `));
-    });
-    return hits.length === 1 ? hits[0] : null;
+    let src = text ?? '';
+    for (const [ar, lat] of ARABIC_ALIASES) src = src.split(ar).join(` ${lat} `);
+    const tokens = words(src);
+    if (!tokens.length) return null;
+    // Mots seuls et mots collés deux à deux (« el borma » → « elborma », « ash tart » → « ashtart »).
+    const candidates = [...tokens, ...tokens.slice(1).map((w, i) => tokens[i] + w)].map(phonetic);
+    let best: { site: SiteResponse; dist: number } | null = null;
+    let tie = false;
+    for (const site of await this.list()) {
+      const keys = words(site.name.replace(/\(.*?\)/g, ' ')).filter((w) => w.length >= 4 && !STOP.has(w)).map(phonetic);
+      let dist = Infinity;
+      if (site.code && site.code.length >= 3 && tokens.includes(site.code.toLowerCase())) dist = 0;
+      for (const k of keys) {
+        const allowed = k.length <= 4 ? 0 : k.length <= 6 ? 1 : 2;
+        for (const c of candidates) {
+          if (Math.abs(c.length - k.length) > allowed) continue;
+          const d = levenshtein(c, k);
+          if (d <= allowed && d < dist) dist = d;
+        }
+      }
+      if (dist === Infinity) continue;
+      if (!best || dist < best.dist) {
+        best = { site, dist };
+        tie = false;
+      } else if (dist === best.dist) tie = true;
+    }
+    return best && !tie ? best.site : null;
   }
 
   async exists(id: string): Promise<boolean> {
@@ -110,4 +132,51 @@ export class SitesService implements OnApplicationBootstrap {
       approximate: d.approximate ?? true,
     };
   }
+}
+
+/** Mots qui ne désignent pas un site précis. */
+const STOP = new Set([
+  'champ', 'offshore', 'terminal', 'usine', 'traitement', 'raffinerie', 'siege', 'site', 'etap', 'sidi', 'saida',
+]);
+
+/** Noms des sites tels que Whisper les écrit en arabe. */
+const ARABIC_ALIASES: [string, string][] = [
+  ['البرمة', 'borma'], ['البرمه', 'borma'], ['نوارة', 'nawara'], ['صبرية', 'sabria'], ['الزاوية', 'ezzaouia'],
+  ['عشترت', 'ashtart'], ['ميسكار', 'miskar'], ['مسكار', 'miskar'], ['حسدربعل', 'hasdrubal'], ['الصخيرة', 'skhira'],
+  ['قابس', 'gabes'], ['بنزرت', 'bizerte'], ['شوش السعيدة', 'chouech'], ['سيدي الإيتايم', 'itayem'],
+];
+
+function words(s: string): string[] {
+  return s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+/** Rapproche les graphies d'un même son : ch/sh → s, ou → u, k/q/c → k, lettres doublées… */
+function phonetic(w: string): string {
+  return w
+    .replace(/^(el|al)(?=[a-z]{4,})/, '')
+    .replace(/ph/g, 'f')
+    .replace(/[cs]h/g, 's')
+    .replace(/kh|gh/g, 'k')
+    .replace(/ou/g, 'u')
+    .replace(/[qc]/g, 'k')
+    .replace(/[yi]/g, 'i')
+    .replace(/h/g, '')
+    .replace(/(.)\1+/g, '$1');
+}
+
+function levenshtein(a: string, b: string): number {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
 }

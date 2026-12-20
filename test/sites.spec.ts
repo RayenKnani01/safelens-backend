@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { Role } from '../src/common/role.enum';
-import { distanceKm } from '../src/sites/sites.service';
+import { distanceKm, SitesService } from '../src/sites/sites.service';
 import { TUNISIA_SITES } from '../src/sites/tunisia-sites';
 import { UsersService } from '../src/users/users.service';
 import { createTestApp } from './test-app';
@@ -63,5 +63,18 @@ describe('Sites', () => {
     expect(r.body[0]).toEqual({ siteId: msk, siteName: 'Champ de Miskar (offshore)', total: 2, open: 2, toValidate: 2, criticalOpen: 1, maxOpenSeverity: 'critical' });
     expect(r.body.find((s: any) => s.siteId === null)).toMatchObject({ total: 1 });
     expect(r.body.find((s: any) => s.siteId === ebm)).toBeUndefined();
+  });
+  it('recognises a site in a note even when the transcription misspells it', async () => {
+    const svc = app.get(SitesService);
+    const code = async (t: string) => (await svc.matchText(t))?.code ?? null;
+    expect(await code('fuite de gaz au derrick 2 à El Borma')).toBe('EBM');
+    expect(await code('fuite au champ d el borna, près du bac')).toBe('EBM');
+    expect(await code('fumée sur la plateforme Achtart')).toBe('ASH');
+    expect(await code('incendie à Ash tart')).toBe('ASH');
+    expect(await code('déversement à miskhar')).toBe('MSK');
+    expect(await code('fuite au terminal de la skira')).toBe('SKH');
+    expect(await code('تسريب في البرمة')).toBe('EBM');
+    expect(await code('casque manquant, inspecteur ETAP, zone de stockage')).toBeNull();
+    expect(await code('fuite près de la pompe principale')).toBeNull();
   });
 });
