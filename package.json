@@ -2,7 +2,7 @@
   "name": "safelens-backend",
   "version": "0.2.0",
   "private": true,
-  "description": "SafeLens API (NestJS + MongoDB) — HSE inspection platform, ETAP PFE",
+  "description": "SafeLens API (NestJS + MongoDB) \u2014 HSE inspection platform, ETAP PFE",
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
@@ -10,7 +10,8 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "jest --runInBand",
     "seed": "ts-node src/database/seed.ts",
-    "seed:prod": "node dist/database/seed.js"
+    "seed:prod": "node dist/database/seed.js",
+    "start:mem": "ts-node --transpile-only test/dev-server.ts"
   },
   "jest": {
     "moduleFileExtensions": [

@@ -15,6 +15,8 @@ npm run seed             # admin + demo site + 1 demo user per role
 npm run start:dev        # http://localhost:8000/docs
 npm test
 ```
+No database yet? `npm run start:mem` runs the API with in-memory data and the demo accounts (lost on stop).
+
 Optional, against a real database (it is wiped, use a separate one):
 `MONGODB_URI_TEST="mongodb+srv://.../safelens_test" npm test`
 

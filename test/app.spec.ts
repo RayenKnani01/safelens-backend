@@ -26,7 +26,7 @@ describe('SafeLens API', () => {
   const http = () => request(app.getHttpServer());
 
   beforeEach(async () => {
-    model = new FakeModel<User>();
+    model = new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>);
     const moduleRef = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
@@ -118,6 +118,13 @@ describe('SafeLens API', () => {
       await http().get('/users').set(await authHeader(role)).expect(403);
     });
 
+    it('creates active users who can log in', async () => {
+      const h = await authHeader(Role.Admin);
+      const r = await http().post('/users').set(h).send(NEW_USER).expect(201);
+      expect(r.body.isActive).toBe(true);
+      await http().post('/auth/login').send({ email: 'sami@test.tn', password: 'Password1!' }).expect(200);
+    });
+
     it('creates and lists users', async () => {
       const h = await authHeader(Role.Admin);
       const r = await http().post('/users').set(h).send(NEW_USER).expect(201);
@@ -135,6 +142,7 @@ describe('SafeLens API', () => {
     it('changes role and deactivates', async () => {
       const h = await authHeader(Role.Admin);
       const { body } = await http().post('/users').set(h).send(NEW_USER);
+      await http().post('/auth/login').send({ email: 'sami@test.tn', password: 'Password1!' }).expect(200);
       const r = await http().patch(`/users/${body.id}`).set(h).send({ role: 'supervisor', isActive: false }).expect(200);
       expect(r.body).toMatchObject({ role: 'supervisor', isActive: false });
       await http().post('/auth/login').send({ email: 'sami@test.tn', password: 'Password1!' }).expect(403);

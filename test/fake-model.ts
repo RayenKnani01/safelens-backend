@@ -4,6 +4,9 @@ import { Types } from 'mongoose';
 export class FakeModel<T extends Record<string, any>> {
   docs: any[] = [];
 
+  /** Valeurs par défaut du schéma (comme Mongoose). */
+  constructor(private readonly defaults: Partial<T> = {}) {}
+
   private match(q: Record<string, any>) {
     return (d: any) => Object.entries(q).every(([k, v]) => d[k] === v);
   }
@@ -13,7 +16,7 @@ export class FakeModel<T extends Record<string, any>> {
   }
 
   private hydrate(data: Partial<T>) {
-    const doc: any = { _id: new Types.ObjectId(), createdAt: new Date(), ...data };
+    const doc: any = { _id: new Types.ObjectId(), createdAt: new Date(), ...this.defaults, ...data };
     doc.save = async () => doc;
     return doc;
   }
