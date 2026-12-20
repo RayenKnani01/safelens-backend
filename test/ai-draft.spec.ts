@@ -5,14 +5,16 @@ import { Role } from '../src/common/role.enum';
 import { AiDraftService } from '../src/incidents/ai/ai-draft.service';
 import { MediaService } from '../src/incidents/media/media.service';
 import { UsersService } from '../src/users/users.service';
-import { createTestApp, FakeAi } from './test-app';
+import { createTestApp, FakeAi, FakeTranscriber } from './test-app';
 
 const PASSWORD = 'Secret@123';
+const AUDIO = Buffer.alloc(4000, 7);
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(200, 1)]);
 
 describe('AI draft', () => {
   let app: INestApplication;
   let ai: FakeAi;
+  let transcriber: FakeTranscriber;
   let storageDir: string;
   let tokens: Record<string, string>;
   const http = () => request(app.getHttpServer());
@@ -24,7 +26,7 @@ describe('AI draft', () => {
 
   beforeEach(async () => {
     let t;
-    ({ app, ai, storageDir, ...t } = await createTestApp());
+    ({ app, ai, storageDir, transcriber, ...t } = await createTestApp());
     const users = app.get(UsersService);
     tokens = {};
     for (const [n, r] of [['inspector', Role.Inspector], ['other', Role.Inspector], ['supervisor', Role.Supervisor]] as [string, Role][]) {
@@ -66,6 +68,18 @@ describe('AI draft', () => {
     // Rien n'est copié dans l'incident tant que l'inspecteur n'a pas validé.
     expect(i.title).toBe('Signalement terrain');
     expect(i.severity).toBe('medium');
+  });
+
+  it('says the AI service is down when neither the note nor the photo could be analysed', async () => {
+    ai.detectorReady = false;
+    transcriber.fail = true;
+    const id = (await http().post('/incidents').set(as('inspector')).send({})).body.id;
+    await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', JPEG, { filename: 'p.jpg', contentType: 'image/jpeg' }).expect(201);
+    await http().post(`/incidents/${id}/media`).set(as('inspector')).attach('file', AUDIO, { filename: 'n.m4a', contentType: 'audio/mp4' }).expect(201);
+    await settle();
+    const i = await draft(id);
+    expect(i.aiDraft.status).toBe('unavailable');
+    expect(i.aiDraft.error).toMatch(/service IA ne répond pas/);
   });
 
   it('does not invent a report from a photo with nothing detected and no voice note', async () => {

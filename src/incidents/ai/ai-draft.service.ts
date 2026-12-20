@@ -16,6 +16,20 @@ const TYPES = Object.values(IncidentType) as string[];
 @Injectable()
 export class AiDraftService {
   private readonly log = new Logger(AiDraftService.name);
+  /** Pourquoi l'IA n'a rien à analyser : message clair pour l'inspecteur. */
+  private emptyReason(doc: any, detectionRan: boolean): string {
+    const audios = (doc.media ?? []).filter((m: any) => m.kind === MediaKind.Audio);
+    const photos = (doc.media ?? []).filter((m: any) => m.kind === MediaKind.Photo);
+    const notTranscribed = audios.some((m: any) => [TranscriptStatus.Failed, TranscriptStatus.Unavailable].includes(m.transcript?.status));
+    if (notTranscribed && photos.length && !detectionRan) {
+      return 'Le service IA ne répond pas : ni la note ni les photos n’ont pu être analysées. Vérifiez qu’il est démarré, puis « Réessayer ».';
+    }
+    if (notTranscribed) return 'La note vocale n’a pas pu être transcrite (service IA indisponible ?). Appuyez sur « Réessayer ».';
+    if (audios.length) return 'La note vocale est vide ou inaudible : réenregistrez-la plus près du micro.';
+    if (detectionRan) return 'Rien de particulier repéré sur les photos : ajoutez une note vocale pour que l’IA rédige le rapport.';
+    return 'Analyse des photos indisponible pour le moment : ajoutez une note vocale pour que l’IA rédige le rapport.';
+  }
+
   /** Générations en cours (tests, arrêt propre). */
   readonly running = new Set<Promise<void>>();
   /** Demandes arrivées pendant une génération (nouvelle photo ou note) : relancer à la fin. */
@@ -133,9 +147,7 @@ export class AiDraftService {
           ...this.empty(),
           status: 'unavailable',
           detectionRan,
-          error: detectionRan
-            ? 'Rien de particulier repéré sur les photos : ajoutez une note vocale pour que l’IA rédige le rapport.'
-            : 'Analyse des photos pas encore disponible : ajoutez une note vocale pour que l’IA rédige le rapport.',
+          error: this.emptyReason(doc, detectionRan),
           analyzedMedia: (doc.media ?? []).map((m) => m._id),
         } as AiDraft;
       });
