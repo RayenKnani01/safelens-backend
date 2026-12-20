@@ -24,7 +24,34 @@ import { MediaController } from '../src/incidents/media/media.controller';
 import { MediaService } from '../src/incidents/media/media.service';
 import { StorageService } from '../src/storage/storage.service';
 import { TranscriptionResult, TranscriptionService } from '../src/transcription/transcription.service';
+import { AiDraftController } from '../src/incidents/ai/ai-draft.controller';
+import { AiDraftService } from '../src/incidents/ai/ai-draft.service';
+import { AiClientService, AiUnavailableError, ReportProposal } from '../src/ai/ai-client.service';
 import { FakeModel } from './fake-model';
+
+/** Faux service IA : détections et rapport scénarisés. */
+export class FakeAi {
+  enabled = true;
+  detectorReady = true;
+  llmReady = true;
+  detections = [{ label: 'no_helmet', confidence: 0.82, box: [0.1, 0.1, 0.2, 0.2] }];
+  proposal: ReportProposal = {
+    title: 'Ouvrier sans casque près du derrick',
+    description: 'Un ouvrier travaille sans casque à proximité du derrick pendant une manœuvre.',
+    type: 'ppe', probability: 3, consequence: 4,
+    hazards: ['Chute d’objets sur la tête'], actions: ['Faire porter le casque immédiatement'], questions: [],
+  };
+  reportCalls: any[] = [];
+  async detect() {
+    if (!this.detectorReady) throw new AiUnavailableError('Modèle de détection absent');
+    return { detections: this.detections, hazards: [] };
+  }
+  async report(input: any) {
+    this.reportCalls.push(input);
+    if (!this.llmReady) throw new AiUnavailableError('Ollama injoignable');
+    return { proposal: { ...this.proposal }, model: 'qwen2.5:3b' };
+  }
+}
 
 /** Faux service Whisper : renvoie un texte fixe, ou échoue. */
 export class FakeTranscriber {
@@ -44,9 +71,10 @@ export class FakeTranscriber {
 export async function createTestApp(opts: { storageDir?: string } = {}) {
   process.env.STORAGE_DIR = opts.storageDir ?? mkdtempSync(join(tmpdir(), 'safelens-test-'));
   const transcriber = new FakeTranscriber();
+  const ai = new FakeAi();
   const models = {
     users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>),
-    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], location: null, siteId: null, clientUuid: null }) as Partial<Incident>),
+    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
   };
   const ref = await Test.createTestingModule({
@@ -54,7 +82,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController],
     providers: [
       UsersService,
       AuthService,
@@ -62,6 +90,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       MediaService,
       StorageService,
       { provide: TranscriptionService, useValue: transcriber },
+      AiDraftService,
+      { provide: AiClientService, useValue: ai },
       { provide: getModelToken(User.name), useValue: models.users },
       { provide: getModelToken(Incident.name), useValue: models.incidents },
       { provide: getModelToken(Counter.name), useValue: models.counters },
@@ -72,5 +102,5 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const app: INestApplication = ref.createNestApplication();
   setupApp(app, ['http://localhost:5173']);
   await app.init();
-  return { app, models, transcriber, storageDir: process.env.STORAGE_DIR! };
+  return { app, models, transcriber, ai, storageDir: process.env.STORAGE_DIR! };
 }

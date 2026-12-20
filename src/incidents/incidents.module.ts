@@ -6,6 +6,9 @@ import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
 import { IncidentsService } from './incidents.service';
 import { MediaController } from './media/media.controller';
+import { AiDraftController } from './ai/ai-draft.controller';
+import { AiDraftService } from './ai/ai-draft.service';
+import { AiClientService } from '../ai/ai-client.service';
 import { MediaService } from './media/media.service';
 import { StorageService } from '../storage/storage.service';
 import { TranscriptionService } from '../transcription/transcription.service';
@@ -18,8 +21,8 @@ import { TranscriptionService } from '../transcription/transcription.service';
       { name: Counter.name, schema: CounterSchema },
     ]),
   ],
-  controllers: [IncidentsController, MediaController],
-  providers: [IncidentsService, MediaService, StorageService, TranscriptionService],
+  controllers: [IncidentsController, MediaController, AiDraftController],
+  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService],
   exports: [IncidentsService],
 })
 export class IncidentsModule {}

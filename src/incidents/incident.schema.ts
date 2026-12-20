@@ -74,6 +74,63 @@ export class MediaItem {
 }
 export const MediaItemSchema = SchemaFactory.createForClass(MediaItem);
 
+@Schema({ _id: false })
+export class AiDetection {
+  @Prop({ type: Types.ObjectId, required: true })
+  mediaId: Types.ObjectId;
+
+  @Prop({ required: true })
+  label: string;
+
+  @Prop({ required: true })
+  confidence: number;
+
+  /** [x1, y1, x2, y2] normalisés 0–1. */
+  @Prop({ type: [Number], default: [] })
+  box: number[];
+}
+
+/** Brouillon proposé par l'IA. Rien n'est copié dans l'incident sans validation humaine (accept). */
+@Schema({ _id: false })
+export class AiDraft {
+  @Prop({ type: String, enum: ['none', 'pending', 'done', 'failed', 'unavailable'], default: 'none' })
+  status: 'none' | 'pending' | 'done' | 'failed' | 'unavailable';
+
+  @Prop({ type: String, default: null })
+  error: string | null;
+
+  @Prop({ type: [AiDetection], default: [] })
+  detections: AiDetection[];
+
+  /** La détection d'images a-t-elle pu tourner (modèle entraîné) ? */
+  @Prop({ default: false })
+  detectionRan: boolean;
+
+  @Prop({ type: Object, default: null })
+  proposal: Record<string, any> | null;
+
+  @Prop({ type: String, default: null })
+  suggestedSeverity: string | null;
+
+  @Prop({ type: Number, default: null })
+  riskScore: number | null;
+
+  @Prop({ type: String, default: null })
+  riskReason: string | null;
+
+  @Prop({ type: String, default: null })
+  model: string | null;
+
+  @Prop({ type: Date, default: null })
+  generatedAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  acceptedAt: Date | null;
+
+  @Prop({ type: Types.ObjectId, ref: 'User', default: null })
+  acceptedBy: Types.ObjectId | null;
+}
+
 @Schema({ timestamps: true })
 export class Incident {
   /** Référence lisible, ex. INC-2026-0042. */
@@ -122,6 +179,9 @@ export class Incident {
   /** Photos et notes vocales (fichiers dans le stockage, métadonnées ici). */
   @Prop({ type: [MediaItemSchema], default: [] })
   media: MediaItem[];
+
+  @Prop({ type: AiDraft, default: () => ({ status: 'none' }) })
+  aiDraft: AiDraft;
 }
 
 export type IncidentDocument = HydratedDocument<Incident>;

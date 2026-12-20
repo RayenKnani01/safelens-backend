@@ -1,0 +1,155 @@
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { AiClientService, AiUnavailableError } from '../../ai/ai-client.service';
+import { AuthUser } from '../../common/decorators';
+import { StorageService } from '../../storage/storage.service';
+import { IncidentType } from '../incident.enums';
+import { AiDraft, Incident, IncidentDocument } from '../incident.schema';
+import { IncidentResponse, IncidentsService } from '../incidents.service';
+import { MediaKind, TranscriptStatus } from '../media/media.types';
+import { AcceptAiDraftDto } from './ai-draft.dto';
+import { suggestSeverity } from './risk-matrix';
+
+const TYPES = Object.values(IncidentType) as string[];
+
+@Injectable()
+export class AiDraftService {
+  private readonly log = new Logger(AiDraftService.name);
+  /** Générations en cours (tests, arrêt propre). */
+  readonly running = new Set<Promise<void>>();
+
+  constructor(
+    @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
+    private readonly incidentsService: IncidentsService,
+    private readonly storage: StorageService,
+    private readonly ai: AiClientService,
+  ) {}
+
+  /** Lance la génération en arrière-plan ; le client relit l'incident pour suivre aiDraft.status. */
+  async start(user: AuthUser, id: string): Promise<IncidentResponse> {
+    const doc = await this.incidentsService.findVisible(user, id);
+    if (!this.incidentsService.canEdit(doc, user)) {
+      throw new ForbiddenException('Seul le déclarant peut demander un brouillon IA, avant l\'envoi');
+    }
+    const status = doc.aiDraft?.status;
+    if (status !== 'pending') {
+      const pending = (doc.media ?? []).some((m) => m.transcript?.status === TranscriptStatus.Pending);
+      if (pending) throw new BadRequestException('La transcription de la note vocale est encore en cours : réessayez dans quelques secondes');
+      await this.save(id, (d) => {
+        d.aiDraft = this.ai.enabled
+          ? ({ ...this.empty(), status: 'pending' } as AiDraft)
+          : ({ ...this.empty(), status: 'unavailable', error: "Service IA non configuré (AI_SERVICE_URL)" } as AiDraft);
+      });
+      if (this.ai.enabled) this.run(id);
+    }
+    return this.incidentsService.get(user, id);
+  }
+
+  /** L'inspecteur valide (et peut corriger) les champs proposés : seuls ceux-ci sont copiés. */
+  async accept(user: AuthUser, id: string, dto: AcceptAiDraftDto): Promise<IncidentResponse> {
+    const doc = await this.incidentsService.findVisible(user, id);
+    if (!this.incidentsService.canEdit(doc, user)) throw new ForbiddenException('Seul le déclarant peut valider le brouillon');
+    if (doc.aiDraft?.status !== 'done') throw new BadRequestException("Aucun brouillon IA prêt pour cet incident");
+    await this.save(id, (d) => {
+      if (dto.title) d.title = dto.title.trim();
+      if (dto.description !== undefined) d.description = dto.description.trim();
+      if (dto.type) d.type = dto.type;
+      if (dto.severity) d.severity = dto.severity;
+      d.aiDraft.acceptedAt = new Date();
+      d.aiDraft.acceptedBy = new Types.ObjectId(user.id);
+    });
+    return this.incidentsService.get(user, id);
+  }
+
+  // ---------- interne ----------
+
+  private empty(): Partial<AiDraft> {
+    return {
+      status: 'none', error: null, detections: [], detectionRan: false, proposal: null, suggestedSeverity: null,
+      riskScore: null, riskReason: null, model: null, generatedAt: null, acceptedAt: null, acceptedBy: null,
+    };
+  }
+
+  private run(id: string) {
+    const job = this.generate(id).catch(async (e) => {
+      const unavailable = e instanceof AiUnavailableError;
+      this.log.warn(`Brouillon IA ${unavailable ? 'indisponible' : 'échoué'} (${id}) : ${e.message}`);
+      await this.save(id, (d) => {
+        d.aiDraft.status = unavailable ? 'unavailable' : 'failed';
+        d.aiDraft.error = String(e.message).slice(0, 300);
+      }).catch(() => undefined);
+    });
+    this.running.add(job);
+    job.finally(() => this.running.delete(job));
+  }
+
+  private async generate(id: string): Promise<void> {
+    const doc = await this.incidents.findById(id).exec();
+    if (!doc) return;
+
+    // 1. Détection sur chaque photo (si le modèle est entraîné).
+    const detections: AiDraft['detections'] = [];
+    let detectionRan = false;
+    for (const m of (doc.media ?? []).filter((x) => x.kind === MediaKind.Photo)) {
+      try {
+        const buf = await this.storage.readBuffer(m.objectKey);
+        const r = await this.ai.detect(buf, m.objectKey.split('/').pop()!, m.mimeType);
+        detectionRan = true;
+        for (const d of r.detections) detections.push({ mediaId: m._id, label: d.label, confidence: d.confidence, box: d.box });
+      } catch (e) {
+        if (e instanceof AiUnavailableError) break; // pas de modèle : on continue sans détection
+        throw e;
+      }
+    }
+
+    // 2. Rapport par le LLM à partir de la transcription et des détections.
+    const transcript = (doc.media ?? [])
+      .filter((m) => m.kind === MediaKind.Audio && m.transcript?.status === TranscriptStatus.Done)
+      .map((m) => m.transcript.text)
+      .join(' ')
+      .trim();
+    const { proposal, model } = await this.ai.report({
+      transcript,
+      detections: detections.map((d) => ({ label: d.label, confidence: d.confidence })),
+      title: doc.title,
+      place: doc.place || undefined,
+      type_hint: doc.type,
+      language: 'fr',
+    });
+    if (!TYPES.includes(proposal.type)) proposal.type = IncidentType.Other;
+
+    // 3. Gravité proposée par la matrice de risque (déterministe, vérifiable).
+    const risk = suggestSeverity(proposal.probability, proposal.consequence, detections.map((d) => d.label));
+
+    await this.save(id, (d) => {
+      d.aiDraft = {
+        ...this.empty(),
+        status: 'done',
+        detections,
+        detectionRan,
+        proposal,
+        suggestedSeverity: risk.severity,
+        riskScore: risk.score,
+        riskReason: risk.reason,
+        model,
+        generatedAt: new Date(),
+      } as AiDraft;
+    });
+  }
+
+  private async save(id: string, change: (d: IncidentDocument) => void, attempts = 3): Promise<void> {
+    for (let i = 1; ; i++) {
+      const fresh = await this.incidents.findById(id).exec();
+      if (!fresh) throw new NotFoundException('Incident introuvable');
+      if (!fresh.aiDraft) (fresh as any).aiDraft = this.empty();
+      change(fresh);
+      try {
+        await fresh.save();
+        return;
+      } catch (e) {
+        if (i >= attempts || (e as Error).name !== 'VersionError') throw e;
+      }
+    }
+  }
+}

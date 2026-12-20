@@ -29,6 +29,7 @@ export interface IncidentResponse {
   updatedAt: Date;
   history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
   media: MediaResponse[];
+  aiDraft: AiDraftResponse;
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
@@ -43,6 +44,20 @@ export interface MediaResponse {
   /** Chemin à appeler avec le jeton (GET). */
   url: string;
   transcript: { status: TranscriptStatus; text: string; language: string | null; error: string | null };
+}
+
+export interface AiDraftResponse {
+  status: 'none' | 'pending' | 'done' | 'failed' | 'unavailable';
+  error: string | null;
+  detectionRan: boolean;
+  detections: { mediaId: string; label: string; confidence: number; box: number[] }[];
+  proposal: Record<string, any> | null;
+  suggestedSeverity: string | null;
+  riskScore: number | null;
+  riskReason: string | null;
+  model: string | null;
+  generatedAt: Date | null;
+  accepted: boolean;
 }
 
 export interface Page<T> {
@@ -219,6 +234,7 @@ export class IncidentsService {
       updatedAt: (d as any).updatedAt,
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
+      aiDraft: toAiDraftResponse(d.aiDraft),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
@@ -238,5 +254,21 @@ export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse
     createdAt: m.createdAt,
     url: `/incidents/${incidentId}/media/${String(m._id)}`,
     transcript: { status: t.status, text: t.text ?? '', language: t.language ?? null, error: t.error ?? null },
+  };
+}
+
+export function toAiDraftResponse(a: Incident['aiDraft'] | undefined): AiDraftResponse {
+  return {
+    status: a?.status ?? 'none',
+    error: a?.error ?? null,
+    detectionRan: a?.detectionRan ?? false,
+    detections: (a?.detections ?? []).map((x) => ({ mediaId: String(x.mediaId), label: x.label, confidence: x.confidence, box: x.box })),
+    proposal: a?.proposal ?? null,
+    suggestedSeverity: a?.suggestedSeverity ?? null,
+    riskScore: a?.riskScore ?? null,
+    riskReason: a?.riskReason ?? null,
+    model: a?.model ?? null,
+    generatedAt: a?.generatedAt ?? null,
+    accepted: !!a?.acceptedAt,
   };
 }
