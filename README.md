@@ -47,6 +47,17 @@ Workflow (rules in `src/incidents/incident.enums.ts`):
 `approved → actions_in_progress → verification` (supervisor/HSE) · `verification →(HSE) closed | actions_in_progress*` — `*` comment required.
 References: `INC-<year>-0001`, one counter per year. `npm run seed` also adds 8 demo incidents.
 
+## Photos and voice notes (Sprint 3)
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /incidents/:id/media` | reporter, while `draft`/`returned` | multipart field `file`: photo JPEG/PNG/WebP (10 MB, max 6) or audio M4A/AAC/MP3/WAV/OGG (20 MB, max 3) |
+| `GET /incidents/:id/media/:mediaId` | anyone who can see the incident | the file (send the JWT) |
+| `DELETE /incidents/:id/media/:mediaId` | reporter, while `draft`/`returned` | remove |
+| `POST /incidents/:id/media/:mediaId/transcribe` | anyone who can see it | retry a transcription |
+
+Files go to `STORAGE_DIR` (default `uploads/`). Voice notes are sent to the Python AI service (`AI_SERVICE_URL`, Whisper);
+each audio item has `transcript.status`: `pending → done | failed`, or `unavailable` when no AI service is set.
+
 ## Structure
 ```
 src/
@@ -54,7 +65,9 @@ src/
   common/      roles enum, @Public @Roles @CurrentUser
   auth/        login, JWT, global guards
   users/       schema, service, admin controller
-  incidents/   schema, workflow rules, service, controller
+  incidents/   schema, workflow rules, service, controller; media/ uploads
+  storage/     file storage (disk; MinIO later)
+  transcription/ client of the Whisper service
   sites/       site schema
   database/    seed script + demo data
 test/          API tests (in-memory models, `test-app.ts`) + optional real-MongoDB test
