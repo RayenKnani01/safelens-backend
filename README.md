@@ -17,8 +17,8 @@ npm test
 ```
 No database yet? `npm run start:mem` runs the API with in-memory data and the demo accounts (lost on stop).
 
-Optional, against a real database (it is wiped, use a separate one):
-`MONGODB_URI_TEST="mongodb+srv://.../safelens_test" npm test`
+Optional, against a real database. It is **wiped**, so its name must contain `test` (the test refuses otherwise):
+`MONGODB_URI_TEST="mongodb+srv://.../safelens_test?..." npm test`
 
 ## Auth (Sprint 1)
 | Endpoint | Who | What |
@@ -33,6 +33,20 @@ Roles: `inspector`, `supervisor`, `hse_manager`, `admin`, `viewer`. JSON fields 
 
 Demo accounts (password `Demo@2026`): `inspecteur@`, `superviseur@`, `hse@`, `direction@safelens.tn`.
 
+## Incidents (Sprint 2)
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /incidents` | inspector, supervisor, hse_manager | create (`submit: true` to send at once). Same `clientUuid` again → `200` with the existing incident (offline resend) |
+| `GET /incidents` | all | `status` (comma list), `severity`, `type`, `siteId`, `q`, `from`, `to`, `mine`, `page`, `limit` → `{items, total, page, limit}`. Inspectors only see their own |
+| `GET /incidents/:id` | all | detail with `history`, `allowedTransitions` and `canEdit` for the current user |
+| `PATCH /incidents/:id` | reporter | edit while `draft` or `returned` |
+| `POST /incidents/:id/transitions` | by rule | `{to, comment}` |
+
+Workflow (rules in `src/incidents/incident.enums.ts`):
+`draft →(reporter) submitted →(supervisor/HSE) approved | returned*` · `returned →(reporter) submitted` ·
+`approved → actions_in_progress → verification` (supervisor/HSE) · `verification →(HSE) closed | actions_in_progress*` — `*` comment required.
+References: `INC-<year>-0001`, one counter per year. `npm run seed` also adds 8 demo incidents.
+
 ## Structure
 ```
 src/
@@ -40,7 +54,8 @@ src/
   common/      roles enum, @Public @Roles @CurrentUser
   auth/        login, JWT, global guards
   users/       schema, service, admin controller
+  incidents/   schema, workflow rules, service, controller
   sites/       site schema
-  database/    seed script
-test/          API tests (in-memory model) + optional real-MongoDB test
+  database/    seed script + demo data
+test/          API tests (in-memory models, `test-app.ts`) + optional real-MongoDB test
 ```

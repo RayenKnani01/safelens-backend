@@ -1,21 +1,10 @@
 import { INestApplication } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { APP_GUARD } from '@nestjs/core';
-import { JwtModule } from '@nestjs/jwt';
-import { getModelToken } from '@nestjs/mongoose';
-import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { AuthController } from '../src/auth/auth.controller';
-import { AuthService } from '../src/auth/auth.service';
-import { JwtAuthGuard, RolesGuard } from '../src/auth/guards';
 import { Role } from '../src/common/role.enum';
-import config from '../src/config';
-import { HealthController } from '../src/health/health.controller';
-import { setupApp } from '../src/setup';
 import { User } from '../src/users/user.schema';
-import { UsersController } from '../src/users/users.controller';
 import { UsersService } from '../src/users/users.service';
 import { FakeModel } from './fake-model';
+import { createTestApp } from './test-app';
 
 const PASSWORD = 'Secret@123';
 const NEW_USER = { fullName: 'Sami Ben Ali', email: 'sami@test.tn', password: 'Password1!', role: 'inspector' };
@@ -26,24 +15,9 @@ describe('SafeLens API', () => {
   const http = () => request(app.getHttpServer());
 
   beforeEach(async () => {
-    model = new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>);
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
-        JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
-      ],
-      controllers: [HealthController, AuthController, UsersController],
-      providers: [
-        UsersService,
-        AuthService,
-        { provide: getModelToken(User.name), useValue: model },
-        { provide: APP_GUARD, useClass: JwtAuthGuard },
-        { provide: APP_GUARD, useClass: RolesGuard },
-      ],
-    }).compile();
-    app = moduleRef.createNestApplication();
-    setupApp(app, ['http://localhost:5173']);
-    await app.init();
+    const t = await createTestApp();
+    app = t.app;
+    model = t.models.users;
   });
 
   afterEach(() => app.close());

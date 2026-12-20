@@ -1,5 +1,5 @@
 /**
- * Crée l'admin, un site de démo et un compte par rôle. Idempotent.
+ * Crée l'admin, un site de démo, un compte par rôle et des incidents de démo. Idempotent.
  *   npm run seed
  */
 import { ConfigService } from '@nestjs/config';
@@ -8,16 +8,10 @@ import { getModelToken } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AppModule } from '../app.module';
 import { Role } from '../common/role.enum';
+import { IncidentsService } from '../incidents/incidents.service';
 import { Site } from '../sites/site.schema';
 import { UsersService } from '../users/users.service';
-
-const DEMO_PASSWORD = 'Demo@2026';
-const DEMO_USERS: [string, string, Role][] = [
-  ['Inspecteur Démo', 'inspecteur@safelens.tn', Role.Inspector],
-  ['Superviseur Démo', 'superviseur@safelens.tn', Role.Supervisor],
-  ['Responsable HSE Démo', 'hse@safelens.tn', Role.HseManager],
-  ['Direction Démo', 'direction@safelens.tn', Role.Viewer],
-];
+import { DEMO_PASSWORD, DEMO_USERS, seedDemoIncidents } from './demo-data';
 
 async function run() {
   const app = await NestFactory.createApplicationContext(AppModule, { logger: ['error'] });
@@ -39,6 +33,9 @@ async function run() {
     await users.create({ fullName, email, role, password, siteId: String(site._id) });
     console.log(`+ ${email} (${role})`);
   }
+
+  const n = await seedDemoIncidents(users, app.get(IncidentsService));
+  if (n) console.log(`+ ${n} incidents de démo`);
   await app.close();
 }
 

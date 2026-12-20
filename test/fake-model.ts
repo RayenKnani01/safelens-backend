@@ -1,36 +1,112 @@
 import { Types } from 'mongoose';
 
-/** Modèle Mongoose en mémoire (seulement les méthodes utilisées par UsersService). */
+/**
+ * Modèle Mongoose en mémoire, pour les tests et `npm run start:mem`.
+ * Couvre seulement ce que l'application utilise : égalité, $in, $or, $regex,
+ * $gte/$lte, $inc (upsert), tri, skip/limit, countDocuments.
+ */
+type Query = Record<string, any>;
+
+const get = (doc: any, path: string) => path.split('.').reduce((v, k) => (v == null ? v : v[k]), doc);
+
+const same = (a: any, b: any) => {
+  if (a instanceof Types.ObjectId || b instanceof Types.ObjectId) return String(a) === String(b);
+  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  return a === b;
+};
+
+function matchValue(value: any, cond: any): boolean {
+  if (cond instanceof RegExp) return typeof value === 'string' && cond.test(value);
+  if (cond && typeof cond === 'object' && !(cond instanceof Types.ObjectId) && !(cond instanceof Date)) {
+    return Object.entries(cond).every(([op, arg]: [string, any]) => {
+      switch (op) {
+        case '$in': return arg.some((x: any) => same(value, x));
+        case '$ne': return !same(value, arg);
+        case '$gte': return value != null && value >= arg;
+        case '$lte': return value != null && value <= arg;
+        case '$regex': return typeof value === 'string' && new RegExp(arg, cond.$options).test(value);
+        case '$options': return true;
+        default: throw new Error(`FakeModel: opérateur non géré ${op}`);
+      }
+    });
+  }
+  return same(value, cond);
+}
+
+export function matches(doc: any, q: Query = {}): boolean {
+  return Object.entries(q).every(([k, cond]) => {
+    if (k === '$or') return (cond as Query[]).some((sub) => matches(doc, sub));
+    if (k === '$and') return (cond as Query[]).every((sub) => matches(doc, sub));
+    return matchValue(get(doc, k), cond);
+  });
+}
+
+class FakeQuery<R> {
+  private sortSpec: Record<string, 1 | -1> = {};
+  private skipN = 0;
+  private limitN = 0;
+  constructor(private readonly run: () => R) {}
+  sort(spec: Record<string, 1 | -1>) { this.sortSpec = spec; return this; }
+  skip(n: number) { this.skipN = n; return this; }
+  limit(n: number) { this.limitN = n; return this; }
+  lean() { return this; }
+  async exec(): Promise<R> {
+    let r: any = this.run();
+    if (Array.isArray(r)) {
+      const entries = Object.entries(this.sortSpec);
+      if (entries.length) {
+        r = [...r].sort((a, b) => {
+          for (const [k, dir] of entries) {
+            const x = get(a, k), y = get(b, k);
+            if (x < y) return -dir;
+            if (x > y) return dir;
+          }
+          return 0;
+        });
+      }
+      r = r.slice(this.skipN, this.limitN ? this.skipN + this.limitN : undefined);
+    }
+    return r;
+  }
+  then<T>(resolve: (v: R) => T, reject?: (e: unknown) => T) { return this.exec().then(resolve, reject); }
+}
+
 export class FakeModel<T extends Record<string, any>> {
   docs: any[] = [];
+  private seq = 0;
 
   /** Valeurs par défaut du schéma (comme Mongoose). */
-  constructor(private readonly defaults: Partial<T> = {}) {}
-
-  private match(q: Record<string, any>) {
-    return (d: any) => Object.entries(q).every(([k, v]) => d[k] === v);
-  }
-
-  private wrap<R>(value: R) {
-    return { exec: async () => value, sort: () => ({ exec: async () => value }) };
-  }
+  constructor(private readonly defaults: Partial<T> | (() => Partial<T>) = {}) {}
 
   private hydrate(data: Partial<T>) {
-    const doc: any = { _id: new Types.ObjectId(), createdAt: new Date(), ...this.defaults, ...data };
-    doc.save = async () => doc;
+    const defaults = typeof this.defaults === 'function' ? this.defaults() : structuredClone(this.defaults);
+    // Horodatage strictement croissant pour un tri stable.
+    const createdAt = new Date(Date.now() + this.seq++);
+    const doc: any = { _id: new Types.ObjectId(), createdAt, updatedAt: createdAt, ...defaults, ...data };
+    doc.save = async () => { doc.updatedAt = new Date(); return doc; };
+    doc.toObject = () => ({ ...doc });
     return doc;
   }
 
-  findOne(q: Record<string, any>) {
-    return this.wrap(this.docs.find(this.match(q)) ?? null);
-  }
+  findOne(q: Query) { return new FakeQuery(() => this.docs.find((d) => matches(d, q)) ?? null); }
 
-  findById(id: string) {
-    return this.wrap(this.docs.find((d) => String(d._id) === String(id)) ?? null);
-  }
+  findById(id: unknown) { return new FakeQuery(() => this.docs.find((d) => String(d._id) === String(id)) ?? null); }
 
-  find(q: Record<string, any> = {}) {
-    return this.wrap(this.docs.filter(this.match(q)));
+  find(q: Query = {}) { return new FakeQuery(() => this.docs.filter((d) => matches(d, q))); }
+
+  countDocuments(q: Query = {}) { return new FakeQuery(() => this.docs.filter((d) => matches(d, q)).length); }
+
+  /** Seulement { $inc } avec upsert — suffisant pour les compteurs. */
+  findOneAndUpdate(q: Query, update: { $inc?: Record<string, number> }, opts: { upsert?: boolean } = {}) {
+    return new FakeQuery(() => {
+      let doc = this.docs.find((d) => matches(d, q));
+      if (!doc && opts.upsert) {
+        doc = this.hydrate({ ...q } as Partial<T>);
+        this.docs.push(doc);
+      }
+      if (doc && update.$inc) for (const [k, v] of Object.entries(update.$inc)) doc[k] = (doc[k] ?? 0) + v;
+      return doc ?? null;
+    });
   }
 
   async create(data: Partial<T>) {
