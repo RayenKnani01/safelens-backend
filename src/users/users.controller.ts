@@ -19,6 +19,16 @@ export class UsersController {
     return (await this.users.list(role)).map(toUserResponse);
   }
 
+  /** Personnes à qui confier une action corrective (superviseur, responsable HSE). */
+  @Roles(Role.Supervisor, Role.HseManager, Role.Admin)
+  @Get('assignees')
+  async assignees() {
+    const roles = [Role.Inspector, Role.Supervisor, Role.HseManager];
+    return (await this.users.list())
+      .filter((u) => u.isActive !== false && roles.includes(u.role))
+      .map((u) => ({ id: String(u._id), fullName: u.fullName, role: u.role }));
+  }
+
   @Post()
   async create(@Body() dto: CreateUserDto) {
     return toUserResponse(await this.users.create(dto));

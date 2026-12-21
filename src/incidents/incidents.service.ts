@@ -2,6 +2,9 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Counter } from '../common/counter.schema';
+import { Role } from '../common/role.enum';
+import { NotificationKind } from '../notifications/notification.schema';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators';
 import { SitesService } from '../sites/sites.service';
 import { UsersService } from '../users/users.service';
@@ -12,6 +15,7 @@ import {
 } from './incident.enums';
 import { Incident, IncidentDocument, MediaItem } from './incident.schema';
 import { MediaKind, TranscriptStatus } from './media/media.types';
+import { ActionStatus, CorrectiveAction } from './actions/action.schema';
 
 export interface SiteSummary {
   siteId: string | null;
@@ -97,6 +101,8 @@ export class IncidentsService {
     @InjectModel(Counter.name) private readonly counters: Model<Counter>,
     private readonly users: UsersService,
     private readonly sites: SitesService,
+    private readonly notifications: NotificationsService,
+    @InjectModel(CorrectiveAction.name) private readonly actions: Model<CorrectiveAction>,
   ) {}
 
   // ---------- lecture ----------
@@ -199,6 +205,7 @@ export class IncidentsService {
       clientUuid: dto.clientUuid ?? null,
       history,
     });
+    if (dto.submit) await this.notifyTransition(doc, IncidentStatus.Draft, IncidentStatus.Submitted, user.id);
     return { incident: this.toResponse(doc, await this.lookupUsers([doc]), user), created: true };
   }
 
@@ -226,11 +233,68 @@ export class IncidentsService {
     const comment = dto.comment?.trim();
     if (rule.commentRequired && !comment) throw new BadRequestException('Un commentaire est obligatoire pour cette action');
     if (dto.to === IncidentStatus.Submitted) this.assertComplete(doc.title);
+    await this.assertActionsAllow(doc, dto.to);
 
-    doc.history.push({ at: new Date(), by: new Types.ObjectId(user.id), from: doc.status, to: dto.to, comment });
-    doc.status = dto.to;
-    await doc.save();
+    await this.systemTransition(doc, dto.to, user.id, comment);
     return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  /** Change le statut, l'inscrit à l'historique et prévient les personnes concernées. */
+  async systemTransition(doc: IncidentDocument, to: IncidentStatus, byUserId: string, comment?: string): Promise<void> {
+    const from = doc.status;
+    doc.history.push({ at: new Date(), by: new Types.ObjectId(byUserId), from, to, comment });
+    doc.status = to;
+    await doc.save();
+    await this.notifyTransition(doc, from, to, byUserId, comment);
+  }
+
+  /** On ne vérifie pas un incident dont des actions restent à faire, ni ne le clôture avant qu'elles soient vérifiées. */
+  private async assertActionsAllow(doc: IncidentDocument, to: IncidentStatus) {
+    if (to === IncidentStatus.Verification) {
+      const open = await this.actions.countDocuments({ incidentId: doc._id, status: ActionStatus.Open }).exec();
+      if (open) throw new BadRequestException(`${open} action(s) corrective(s) pas encore réalisée(s)`);
+    }
+    if (to === IncidentStatus.Closed) {
+      const pending = await this.actions.countDocuments({ incidentId: doc._id, status: { $ne: ActionStatus.Verified } }).exec();
+      if (pending) throw new BadRequestException(`${pending} action(s) corrective(s) pas encore vérifiée(s)`);
+    }
+  }
+
+  private async notifyTransition(doc: IncidentDocument, from: IncidentStatus, to: IncidentStatus, by: string, comment?: string) {
+    const base = { incidentId: doc._id };
+    const ref = `${doc.reference} · ${doc.title}`;
+    switch (to) {
+      case IncidentStatus.Submitted: {
+        const critical = doc.severity === Severity.Critical;
+        await this.notifications.notifyRoles([Role.Supervisor, Role.HseManager], {
+          ...base,
+          kind: critical ? NotificationKind.IncidentCritical : NotificationKind.IncidentSubmitted,
+          title: critical ? `Incident CRITIQUE à traiter : ${doc.title}` : `Nouveau rapport à valider : ${doc.title}`,
+          body: [doc.reference, doc.place, from === IncidentStatus.Returned ? 'rapport corrigé' : ''].filter(Boolean).join(' · '),
+        }, by);
+        break;
+      }
+      case IncidentStatus.Returned:
+        await this.notifications.notify([doc.reporterId], {
+          ...base, kind: NotificationKind.IncidentReturned, title: `Rapport renvoyé : ${doc.title}`, body: comment ?? ref,
+        }, by);
+        break;
+      case IncidentStatus.Approved:
+        await this.notifications.notify([doc.reporterId], {
+          ...base, kind: NotificationKind.IncidentApproved, title: `Rapport validé : ${doc.title}`, body: doc.reference,
+        }, by);
+        break;
+      case IncidentStatus.Verification:
+        await this.notifications.notifyRoles([Role.HseManager], {
+          ...base, kind: NotificationKind.IncidentToVerify, title: `Incident à vérifier et clôturer : ${doc.title}`, body: doc.reference,
+        }, by);
+        break;
+      case IncidentStatus.Closed:
+        await this.notifications.notify([doc.reporterId], {
+          ...base, kind: NotificationKind.IncidentClosed, title: `Incident clôturé : ${doc.title}`, body: doc.reference,
+        }, by);
+        break;
+    }
   }
 
   // ---------- outils ----------

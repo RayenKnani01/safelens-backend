@@ -1,16 +1,20 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
 import { REPORTER_ROLES } from './incident.enums';
 import { IncidentsService } from './incidents.service';
+import { IncidentPdfService } from './pdf/incident-pdf.service';
 
 @ApiTags('incidents')
 @ApiBearerAuth()
 @Controller('incidents')
 export class IncidentsController {
-  constructor(private readonly incidents: IncidentsService) {}
+  constructor(
+    private readonly incidents: IncidentsService,
+    private readonly pdf: IncidentPdfService,
+  ) {}
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: ListIncidentsQuery) {
@@ -21,6 +25,14 @@ export class IncidentsController {
   @Get('stats/by-site')
   bySite(@CurrentUser() user: AuthUser) {
     return this.incidents.bySite(user);
+  }
+
+  /** Fiche d'incident officielle (PDF). */
+  @Get(':id/pdf')
+  async exportPdf(@CurrentUser() user: AuthUser, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    const { buffer, filename } = await this.pdf.render(user, id);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${filename}"`, 'Content-Length': String(buffer.length) });
+    return new StreamableFile(buffer);
   }
 
   @Get(':id')
