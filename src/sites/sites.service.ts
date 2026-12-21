@@ -64,10 +64,6 @@ export class SitesService implements OnApplicationBootstrap {
   }
 
   /**
-   * Site cité dans un texte libre (transcription, lieu) : nom significatif ou code, sans accents ni casse.
-   * « borma », « El Borma » → Champ d'El Borma ; « Miskar » → Champ de Miskar. Retourne null si rien ou ambigu.
-   */
-  /**
    * Site cité dans un texte (note transcrite, lieu), même mal orthographié par la transcription :
    * « El Borna », « Achtart », « Miskhar »… Retourne le site le plus proche, ou null si aucun
    * ou si deux sites sont aussi proches.
@@ -88,9 +84,8 @@ export class SitesService implements OnApplicationBootstrap {
       for (const k of keys) {
         const allowed = k.length <= 4 ? 0 : k.length <= 6 ? 1 : 2;
         for (const c of candidates) {
-          if (Math.abs(c.length - k.length) > allowed) continue;
-          const d = levenshtein(c, k);
-          if (d <= allowed && d < dist) dist = d;
+          const d = distanceWithin(c, k);
+          if (d !== null && d < dist) dist = d;
         }
       }
       if (dist === Infinity) continue;
@@ -179,4 +174,62 @@ function levenshtein(a: string, b: string): number {
     prev = cur;
   }
   return prev[b.length];
+}
+
+/** Distance d'édition si elle reste tolérable pour un mot de cette longueur, sinon null. */
+function distanceWithin(c: string, k: string): number | null {
+  const allowed = k.length <= 4 ? 0 : k.length <= 6 ? 1 : 2;
+  if (Math.abs(c.length - k.length) > allowed) return null;
+  const d = levenshtein(c, k);
+  return d <= allowed ? d : null;
+}
+
+/** Nom court d'un site, tel qu'on le dit : « Champ d’El Borma » → « El Borma », « Raffinerie de Bizerte (STIR) » → « Bizerte ». */
+export function siteShortName(name: string): string {
+  const n = name.replace(/\(.*?\)/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/^(champ|terminal|usine|raffinerie)\b/i.test(n)) return n;
+  const cut = Math.max(n.lastIndexOf(' de '), n.lastIndexOf(' d’'), n.lastIndexOf(" d'"));
+  if (cut < 0) return n;
+  return n.slice(cut + (n.startsWith(' de ', cut) ? 4 : 3)).trim();
+}
+
+/**
+ * Remplace dans un texte le nom du site mal transcrit par son orthographe correcte :
+ * « derrick 2 au champ d el borna » → « derrick 2 au champ d’El Borma », « plateforme Achtart » → « plateforme Ashtart ».
+ */
+export function correctSiteName(text: string, siteName: string): string {
+  if (!text) return text;
+  const short = siteShortName(siteName);
+  const shortWords = words(short).map(phonetic);
+  const keys = words(siteName.replace(/\(.*?\)/g, ' ')).filter((w) => w.length >= 4 && !STOP.has(w)).map(phonetic);
+  const toks = [...text.matchAll(/[\p{L}\p{N}]+/gu)].map((m) => ({
+    s: m.index!, e: m.index! + m[0].length, raw: m[0], w: phonetic(words(m[0]).join('')),
+  }));
+  const isKey = (w: string) => !!w && keys.some((k) => distanceWithin(w, k) !== null);
+  const inShort = (w: string) => !!w && shortWords.some((sw) => sw === w || (sw.length >= 4 && distanceWithin(w, sw) !== null));
+  const spans: [number, number][] = [];
+  for (let i = 0; i < toks.length; i++) {
+    let j = -1;
+    if (isKey(toks[i].w)) j = i;
+    else if (i + 1 < toks.length && isKey(phonetic(toks[i].w + toks[i + 1].w))) j = i + 1;
+    if (j < 0) continue;
+    let a = i;
+    let b = j;
+    while (a > 0 && inShort(toks[a - 1].w)) a--;
+    while (b + 1 < toks.length && inShort(toks[b + 1].w)) b++;
+    spans.push([a, b]);
+    i = b;
+  }
+  let out = text;
+  for (const [a, b] of spans.reverse()) {
+    let start = toks[a].s;
+    let repl = short;
+    const prev = toks[a - 1];
+    if (prev && /^d$/i.test(prev.raw) && /^[\s’']*$/.test(text.slice(prev.e, toks[a].s))) {
+      start = prev.s;
+      repl = (/^[aeiouyéèh]/i.test(short) ? `${prev.raw}’` : `${prev.raw}e `) + short;
+    }
+    out = out.slice(0, start) + repl + out.slice(toks[b].e);
+  }
+  return out;
 }

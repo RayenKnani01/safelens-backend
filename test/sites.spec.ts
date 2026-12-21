@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { Role } from '../src/common/role.enum';
-import { distanceKm, SitesService } from '../src/sites/sites.service';
+import { correctSiteName, distanceKm, siteShortName, SitesService } from '../src/sites/sites.service';
 import { TUNISIA_SITES } from '../src/sites/tunisia-sites';
 import { UsersService } from '../src/users/users.service';
 import { createTestApp } from './test-app';
@@ -76,5 +76,19 @@ describe('Sites', () => {
     expect(await code('تسريب في البرمة')).toBe('EBM');
     expect(await code('casque manquant, inspecteur ETAP, zone de stockage')).toBeNull();
     expect(await code('fuite près de la pompe principale')).toBeNull();
+  });
+  it('writes the recognised site correctly everywhere', () => {
+    expect(TUNISIA_SITES.map((s) => siteShortName(s.name))).toEqual([
+      'El Borma', 'Nawara', 'Chouech Es Saida', 'Sabria', 'Ezzaouia', 'Sidi El Itayem', 'Ashtart', 'Miskar',
+      'Hasdrubal', 'La Skhira', 'Gabès', 'Bizerte', 'Siège ETAP',
+    ]);
+    expect(correctSiteName('derrick 2 au champ d el borna', 'Champ d’El Borma')).toBe('derrick 2 au champ d’El Borma');
+    expect(correctSiteName('Fuite de gaz au derrick 2 - El Borma', 'Champ d’El Borma')).toBe('Fuite de gaz au derrick 2 - El Borma');
+    expect(correctSiteName('Fumée noire sur la plateforme Achtart près du séparateur', 'Champ d’Ashtart (offshore)'))
+      .toBe('Fumée noire sur la plateforme Ashtart près du séparateur');
+    expect(correctSiteName('incendie à Ash tart', 'Champ d’Ashtart (offshore)')).toBe('incendie à Ashtart');
+    expect(correctSiteName('fuite au terminal de la skira', 'Terminal de La Skhira')).toBe('fuite au terminal de La Skhira');
+    expect(correctSiteName('fuite à sidi el itayam', 'Champ de Sidi El Itayem')).toBe('fuite à Sidi El Itayem');
+    expect(correctSiteName('casque manquant zone nord', 'Champ d’El Borma')).toBe('casque manquant zone nord');
   });
 });

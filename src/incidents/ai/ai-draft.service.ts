@@ -1,4 +1,4 @@
-import { SitesService } from '../../sites/sites.service';
+import { correctSiteName, siteShortName, SitesService } from '../../sites/sites.service';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -171,8 +171,17 @@ export class AiDraftService {
 
     // 4. Site cité dans la note ou le lieu, et champs à compléter à la main.
     const site = await this.sites.matchText(`${transcript} ${proposal.place ?? ''} ${doc.place ?? ''}`).catch(() => null);
-    // Lieu : celui de la note, sinon le site reconnu.
-    if (!(proposal.place ?? '').trim() && site) proposal.place = site.name;
+    // Nom du site corrigé partout (« el borna » → « El Borma ») ; lieu : celui de la note, sinon le site.
+    if (site) {
+      const fix = (t: string) => correctSiteName(t, site.name);
+      for (const k of ['title', 'description', 'place', 'risk_justification'] as const) {
+        if (typeof proposal[k] === 'string') proposal[k] = fix(proposal[k]!);
+      }
+      for (const k of ['hazards', 'actions', 'questions'] as const) {
+        if (Array.isArray(proposal[k])) proposal[k] = proposal[k]!.map(fix);
+      }
+      if (!(proposal.place ?? '').trim()) proposal.place = siteShortName(site.name);
+    }
     const missing = new Set<string>((proposal.missing ?? []).filter((f: string) => ['type', 'place', 'severity', 'description'].includes(f)));
     // La gravité vient toujours de la matrice de risque dès qu'il y a une observation.
     if (transcript.trim() || detections.length) missing.delete('severity');
