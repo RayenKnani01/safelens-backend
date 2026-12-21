@@ -114,6 +114,7 @@ export class ActionsService implements OnApplicationBootstrap, OnApplicationShut
       completedAt: null,
       verifiedAt: null,
       overdueNotifiedAt: null,
+      escalatedAt: null,
       history: [{ at: now, by: new Types.ObjectId(user.id), event: 'created' }],
     });
     // Première action : l'incident passe en « actions en cours » ; en vérification, il y revient.
@@ -210,6 +211,7 @@ export class ActionsService implements OnApplicationBootstrap, OnApplicationShut
       doc.status = ActionStatus.Open;
       doc.completedAt = null;
       doc.overdueNotifiedAt = null;
+      doc.escalatedAt = null;
     }
     doc.history.push({ at: now, by: new Types.ObjectId(user.id), event: dto.accepted ? 'verified' : 'rejected', comment });
     await doc.save();
@@ -250,7 +252,29 @@ export class ActionsService implements OnApplicationBootstrap, OnApplicationShut
       a.overdueNotifiedAt = new Date();
       await a.save();
     }
+    await this.escalate();
     return late.length;
+  }
+
+  /** Après ESCALATE_AFTER_DAYS jours de retard (3 par défaut), le responsable HSE et les superviseurs sont alertés, une fois. */
+  async escalate(): Promise<number> {
+    const days = Math.max(1, Number(process.env.ESCALATE_AFTER_DAYS) || 3);
+    const limit = new Date(startOfToday().getTime() - days * 86_400_000);
+    const stuck = await this.actions.find({ status: ActionStatus.Open, escalatedAt: null, dueDate: { $lte: limit } }).exec();
+    for (const a of stuck) {
+      const incident = await this.incidentModel.findById(a.incidentId).exec();
+      const assignee = (await this.users.lookup([String(a.assigneeId)])).get(String(a.assigneeId))?.fullName ?? 'le responsable';
+      const late = Math.floor((startOfToday().getTime() - a.dueDate.getTime()) / 86_400_000);
+      await this.notifications.notifyRoles([Role.HseManager, Role.Supervisor], {
+        kind: NotificationKind.ActionEscalated,
+        title: `Escalade : action en retard de ${late} jours`,
+        body: `${a.title} · ${assignee}${incident ? ` · ${incident.reference}` : ''}`,
+        incidentId: a.incidentId, actionId: a._id,
+      });
+      a.escalatedAt = new Date();
+      await a.save();
+    }
+    return stuck.length;
   }
 
   /** Actions d'un incident (fiche PDF). */

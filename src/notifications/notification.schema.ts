@@ -13,6 +13,7 @@ export enum NotificationKind {
   ActionVerified = 'action_verified',
   ActionRejected = 'action_rejected',
   ActionOverdue = 'action_overdue',
+  ActionEscalated = 'action_escalated',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */

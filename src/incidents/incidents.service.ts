@@ -134,6 +134,24 @@ export class IncidentsService {
   }
 
   async list(user: AuthUser, q: ListIncidentsQuery): Promise<Page<IncidentResponse>> {
+    const filter = this.buildFilter(user, q);
+    const page = q.page ?? 1;
+    const limit = q.limit ?? 20;
+    const [docs, total] = await Promise.all([
+      this.incidents.find(filter).sort({ occurredAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).exec(),
+      this.incidents.countDocuments(filter).exec(),
+    ]);
+    const map = await this.lookupUsers(docs);
+    return { items: docs.map((d) => this.toResponse(d, map, user)), total, page, limit };
+  }
+
+  /** Tous les incidents d'un filtre de liste (export Excel), du plus récent au plus ancien. */
+  async findAllFor(user: AuthUser, q: ListIncidentsQuery, max = 5000): Promise<IncidentDocument[]> {
+    return this.incidents.find(this.buildFilter(user, q)).sort({ occurredAt: -1, createdAt: -1 }).limit(max).exec();
+  }
+
+  /** Filtre commun à la liste et à l'export : visibilité selon le rôle + critères. */
+  buildFilter(user: AuthUser, q: ListIncidentsQuery): FilterQuery<Incident> {
     const filter: FilterQuery<Incident> = {};
     if (!SEE_ALL_ROLES.includes(user.role) || q.mine) filter.reporterId = new Types.ObjectId(user.id);
     if (q.status) {
@@ -154,15 +172,7 @@ export class IncidentsService {
       const rx = new RegExp(escapeRegex(q.q.trim()), 'i');
       filter.$or = [{ reference: rx }, { title: rx }, { description: rx }];
     }
-
-    const page = q.page ?? 1;
-    const limit = q.limit ?? 20;
-    const [docs, total] = await Promise.all([
-      this.incidents.find(filter).sort({ occurredAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit).exec(),
-      this.incidents.countDocuments(filter).exec(),
-    ]);
-    const map = await this.lookupUsers(docs);
-    return { items: docs.map((d) => this.toResponse(d, map, user)), total, page, limit };
+    return filter;
   }
 
   async get(user: AuthUser, id: string): Promise<IncidentResponse> {

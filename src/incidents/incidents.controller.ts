@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
+import { isValidObjectId } from 'mongoose';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
@@ -6,6 +7,8 @@ import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto
 import { REPORTER_ROLES } from './incident.enums';
 import { IncidentsService } from './incidents.service';
 import { IncidentPdfService } from './pdf/incident-pdf.service';
+import { IncidentsExportService } from './stats/incidents-export.service';
+import { StatsService } from './stats/stats.service';
 
 @ApiTags('incidents')
 @ApiBearerAuth()
@@ -14,11 +17,32 @@ export class IncidentsController {
   constructor(
     private readonly incidents: IncidentsService,
     private readonly pdf: IncidentPdfService,
+    private readonly stats: StatsService,
+    private readonly exporter: IncidentsExportService,
   ) {}
 
   @Get()
   list(@CurrentUser() user: AuthUser, @Query() query: ListIncidentsQuery) {
     return this.incidents.list(user, query);
+  }
+
+  /** Indicateurs HSE : tendance mensuelle, répartitions, délais, actions en retard. */
+  @Get('stats/overview')
+  overview(@CurrentUser() user: AuthUser, @Query('months') months?: string, @Query('siteId') siteId?: string) {
+    if (siteId && !isValidObjectId(siteId)) throw new BadRequestException('siteId invalide');
+    return this.stats.overview(user, { months: months ? Number(months) || 6 : 6, siteId });
+  }
+
+  /** Export Excel de la liste (mêmes filtres que GET /incidents) avec les actions correctives. */
+  @Get('export.xlsx')
+  async exportXlsx(@CurrentUser() user: AuthUser, @Query() query: ListIncidentsQuery, @Res({ passthrough: true }) res: Response) {
+    const { buffer, filename } = await this.exporter.xlsx(user, query);
+    res.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Length': String(buffer.length),
+    });
+    return new StreamableFile(buffer);
   }
 
   /** Incidents (hors brouillons) regroupés par site, pour la carte du tableau de bord. */
