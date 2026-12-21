@@ -14,6 +14,10 @@ export enum NotificationKind {
   ActionRejected = 'action_rejected',
   ActionOverdue = 'action_overdue',
   ActionEscalated = 'action_escalated',
+  InspectionAssigned = 'inspection_assigned',
+  InspectionDone = 'inspection_done',
+  HandoverPosted = 'handover_posted',
+  MonthlyReport = 'monthly_report',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */
@@ -36,6 +40,10 @@ export class Notification {
 
   @Prop({ type: Types.ObjectId, default: null })
   actionId: Types.ObjectId | null;
+
+  /** Autre objet concerné (inspection, passation…). */
+  @Prop({ type: Types.ObjectId, default: null })
+  targetId: Types.ObjectId | null;
 
   @Prop({ type: Date, default: null })
   readAt: Date | null;

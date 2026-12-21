@@ -40,6 +40,20 @@ import { StatsService } from '../src/incidents/stats/stats.service';
 import { Notification } from '../src/notifications/notification.schema';
 import { NotificationsController } from '../src/notifications/notifications.controller';
 import { NotificationsService } from '../src/notifications/notifications.service';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AssistantController } from '../src/assistant/assistant.controller';
+import { AssistantService } from '../src/assistant/assistant.service';
+import { MonthlyReport } from '../src/assistant/monthly-report.schema';
+import { AuditController } from '../src/audit/audit.controller';
+import { AuditInterceptor } from '../src/audit/audit.interceptor';
+import { AuditEntry } from '../src/audit/audit.schema';
+import { AuditService } from '../src/audit/audit.service';
+import { Handover } from '../src/handovers/handover.schema';
+import { HandoversController } from '../src/handovers/handovers.controller';
+import { HandoversService } from '../src/handovers/handovers.service';
+import { ChecklistTemplate, Inspection } from '../src/inspections/inspection.schema';
+import { InspectionsController } from '../src/inspections/inspections.controller';
+import { InspectionsService } from '../src/inspections/inspections.service';
 
 /** Faux service IA : détections et rapport scénarisés. */
 export class FakeAi {
@@ -57,6 +71,26 @@ export class FakeAi {
   async detect() {
     if (!this.detectorReady) throw new AiUnavailableError('Modèle de détection absent');
     return { detections: this.detections, hazards: [] };
+  }
+  embedCalls = 0;
+  /** Vecteur jouet : présence de quelques mots-clés, pour tester la recherche. */
+  async embed(texts: string[]) {
+    this.embedCalls++;
+    if (!this.llmReady) throw new AiUnavailableError('Ollama injoignable');
+    const words = ['fuite', 'casque', 'feu', 'huile', 'gilet', 'ashtart', 'borma'];
+    return { model: 'fake', vectors: texts.map((t) => [...words.map((w): number => (t.toLowerCase().includes(w) ? 1 : 0)), 0.01]) };
+  }
+  askCalls: any[] = [];
+  async ask(input: any) {
+    this.askCalls.push(input);
+    if (!this.llmReady) throw new AiUnavailableError('Ollama injoignable');
+    return { answer: `${input.incidents.length} incident(s) trouvé(s).`, sources: input.incidents.slice(0, 2).map((i: any) => i.reference).concat(['INC-1999-0001']) };
+  }
+  async monthlySummary(input: any) {
+    return { title: `Synthèse ${input.month}`, overview: `${input.stats.total} incidents.`, highlights: ['Un fait marquant'], recommendations: ['Une recommandation'] };
+  }
+  async handover(input: any) {
+    return { summary: `Résumé : ${input.transcript.slice(0, 20)}`, in_progress: ['Vanne V-12'], risks: ['Sol glissant'], to_do: [] };
   }
   async report(input: any) {
     this.reportCalls.push(input);
@@ -93,13 +127,18 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
+    checklists: new FakeModel<ChecklistTemplate>({ active: true } as Partial<ChecklistTemplate>),
+    inspections: new FakeModel<Inspection>(() => ({ answers: [], incidentIds: [], note: '', completedAt: null }) as unknown as Partial<Inspection>),
+    handovers: new FakeModel<Handover>(() => ({ acknowledgedBy: [], inProgress: [], risks: [], toDo: [], transcript: '', summary: '', error: '' }) as unknown as Partial<Handover>),
+    reports: new FakeModel<MonthlyReport>(),
+    audit: new FakeModel<AuditEntry>(),
   };
   const ref = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController],
     providers: [
       UsersService,
       AuthService,
@@ -121,6 +160,16 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       NotificationsService,
       { provide: getModelToken(CorrectiveAction.name), useValue: models.actions },
       { provide: getModelToken(Notification.name), useValue: models.notifications },
+      InspectionsService,
+      HandoversService,
+      AssistantService,
+      AuditService,
+      { provide: getModelToken(ChecklistTemplate.name), useValue: models.checklists },
+      { provide: getModelToken(Inspection.name), useValue: models.inspections },
+      { provide: getModelToken(Handover.name), useValue: models.handovers },
+      { provide: getModelToken(MonthlyReport.name), useValue: models.reports },
+      { provide: getModelToken(AuditEntry.name), useValue: models.audit },
+      { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
       { provide: APP_GUARD, useClass: JwtAuthGuard },
       { provide: APP_GUARD, useClass: RolesGuard },
     ],

@@ -4,6 +4,11 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './auth/auth.module';
 import config from './config';
 import { HealthController } from './health/health.controller';
+import { AssistantModule } from './assistant/assistant.module';
+import { AuditModule } from './audit/audit.module';
+import { HandoversModule } from './handovers/handovers.module';
+import { InspectionsModule } from './inspections/inspections.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { IncidentsModule } from './incidents/incidents.module';
 import { SitesModule } from './sites/sites.module';
 import { UsersModule } from './users/users.module';
@@ -19,6 +24,11 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     IncidentsModule,
+    NotificationsModule,
+    InspectionsModule,
+    HandoversModule,
+    AssistantModule,
+    AuditModule,
   ],
   controllers: [HealthController],
 })

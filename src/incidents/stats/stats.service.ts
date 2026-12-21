@@ -11,6 +11,8 @@ export interface StatsQuery {
   /** Nombre de mois couverts (mois en cours compris), 1 à 24. */
   months?: number;
   siteId?: string;
+  /** Un mois précis, « AAAA-MM » (synthèse mensuelle) ; remplace months. */
+  month?: string;
 }
 
 export interface MonthPoint {
@@ -65,11 +67,19 @@ export class StatsService {
   ) {}
 
   async overview(user: AuthUser, q: StatsQuery = {}): Promise<StatsOverview> {
-    const months = Math.min(Math.max(Math.trunc(q.months ?? 6), 1), 24);
-    const now = new Date();
-    const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
+    let months = Math.min(Math.max(Math.trunc(q.months ?? 6), 1), 24);
+    let now = new Date();
+    let from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (months - 1), 1));
+    let until: Date | null = null;
+    const m = q.month && /^(\d{4})-(\d{2})$/.exec(q.month);
+    if (m) {
+      months = 1;
+      from = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, 1));
+      until = new Date(Date.UTC(Number(m[1]), Number(m[2]), 1));
+      now = new Date(until.getTime() - 1);
+    }
 
-    const filter: FilterQuery<Incident> = { status: { $ne: IncidentStatus.Draft }, occurredAt: { $gte: from } };
+    const filter: FilterQuery<Incident> = { status: { $ne: IncidentStatus.Draft }, occurredAt: until ? { $gte: from, $lt: until } : { $gte: from } };
     if (!SEE_ALL_ROLES.includes(user.role)) filter.reporterId = new Types.ObjectId(user.id);
     if (q.siteId) filter.siteId = new Types.ObjectId(q.siteId);
     const docs = (await this.incidents.find(filter).exec()) as any[];
