@@ -12,7 +12,8 @@
     "seed": "ts-node src/database/seed.ts",
     "seed:history": "ts-node src/database/seed-history.ts",
     "seed:prod": "node dist/database/seed.js",
-    "start:mem": "ts-node --transpile-only test/dev-server.ts"
+    "start:mem": "ts-node --transpile-only test/dev-server.ts",
+    "load-test": "node scripts/load-test.mjs"
   },
   "jest": {
     "moduleFileExtensions": [
@@ -54,6 +55,7 @@
     "@types/node": "^22.20.8",
     "@types/pdfkit": "^0.17.7",
     "@types/supertest": "^7.2.1",
+    "autocannon": "^8.0.0",
     "jest": "^29.7.0",
     "mongodb-memory-server": "^12.1.0",
     "supertest": "^7.3.2",
