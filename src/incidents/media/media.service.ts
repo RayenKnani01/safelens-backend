@@ -7,7 +7,7 @@ import { StorageService } from '../../storage/storage.service';
 import { TranscriptionService } from '../../transcription/transcription.service';
 import { Incident, IncidentDocument, MediaItem } from '../incident.schema';
 import { IncidentsService, MediaResponse, toMediaResponse } from '../incidents.service';
-import { looksLikeImage, MEDIA_RULES, MediaKind, normalizeMime, SPOKEN_LANGUAGES, TranscriptStatus } from './media.types';
+import { looksLikeImage, MEDIA_RULES, sniffImage, MediaKind, normalizeMime, SPOKEN_LANGUAGES, TranscriptStatus } from './media.types';
 
 export interface UploadedFileLike {
   buffer: Buffer;
@@ -40,7 +40,9 @@ export class MediaService {
       throw new ForbiddenException('Seul le déclarant peut ajouter des fichiers à un brouillon ou un rapport renvoyé');
     }
 
-    const mime = normalizeMime(file.mimetype, file.originalname);
+    let mime = normalizeMime(file.mimetype, file.originalname);
+    // Le téléphone annonce parfois « image/jpeg » pour un PNG (ou l'inverse) : on se fie aux octets.
+    if (MEDIA_RULES[MediaKind.Photo].mimes.includes(mime)) mime = sniffImage(file.buffer) ?? mime;
     const kind = MEDIA_RULES[MediaKind.Photo].mimes.includes(mime) ? MediaKind.Photo
       : MEDIA_RULES[MediaKind.Audio].mimes.includes(mime) ? MediaKind.Audio : null;
     if (!kind) throw new BadRequestException(`Type de fichier non accepté : ${mime || 'inconnu'} (photos JPEG/PNG/WebP, audio M4A/AAC/MP3/WAV/OGG)`);

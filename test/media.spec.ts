@@ -117,6 +117,12 @@ describe('Incident media', () => {
     expect(r.body.mimeType).toBe('image/png');
   });
 
+  it('accepts a PNG sent as JPEG by the image picker, and stores its real type', async () => {
+    const id = await newIncident();
+    const r = await upload(id, PNG, 'scaled_1000.jpg', 'image/jpeg').expect(201);
+    expect(r.body.mimeType).toBe('image/png');
+  });
+
   it('rejects wrong types, fake images, empty uploads and too many photos', async () => {
     const id = await newIncident();
     await upload(id, Buffer.from('%PDF-1.4'), 'doc.pdf', 'application/pdf').expect(400);
