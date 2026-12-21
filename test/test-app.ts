@@ -31,6 +31,13 @@ import { AiDraftController } from '../src/incidents/ai/ai-draft.controller';
 import { AiDraftService } from '../src/incidents/ai/ai-draft.service';
 import { AiClientService, AiUnavailableError, ReportProposal } from '../src/ai/ai-client.service';
 import { FakeModel } from './fake-model';
+import { CorrectiveAction } from '../src/incidents/actions/action.schema';
+import { ActionsController } from '../src/incidents/actions/actions.controller';
+import { ActionsService } from '../src/incidents/actions/actions.service';
+import { IncidentPdfService } from '../src/incidents/pdf/incident-pdf.service';
+import { Notification } from '../src/notifications/notification.schema';
+import { NotificationsController } from '../src/notifications/notifications.controller';
+import { NotificationsService } from '../src/notifications/notifications.service';
 
 /** Faux service IA : détections et rapport scénarisés. */
 export class FakeAi {
@@ -82,13 +89,15 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
+    actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null }) as unknown as Partial<CorrectiveAction>),
+    notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
   };
   const ref = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController],
     providers: [
       UsersService,
       AuthService,
@@ -103,6 +112,11 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(Counter.name), useValue: models.counters },
       { provide: getModelToken(Site.name), useValue: models.sites },
       SitesService,
+      ActionsService,
+      IncidentPdfService,
+      NotificationsService,
+      { provide: getModelToken(CorrectiveAction.name), useValue: models.actions },
+      { provide: getModelToken(Notification.name), useValue: models.notifications },
       { provide: APP_GUARD, useClass: JwtAuthGuard },
       { provide: APP_GUARD, useClass: RolesGuard },
     ],

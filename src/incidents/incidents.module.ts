@@ -3,6 +3,11 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Counter, CounterSchema } from '../common/counter.schema';
 import { SitesModule } from '../sites/sites.module';
 import { UsersModule } from '../users/users.module';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { CorrectiveAction, ActionSchema } from './actions/action.schema';
+import { ActionsController } from './actions/actions.controller';
+import { ActionsService } from './actions/actions.service';
+import { IncidentPdfService } from './pdf/incident-pdf.service';
 import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
 import { IncidentsService } from './incidents.service';
@@ -18,13 +23,15 @@ import { TranscriptionService } from '../transcription/transcription.service';
   imports: [
     SitesModule,
     UsersModule,
+    NotificationsModule,
     MongooseModule.forFeature([
       { name: Incident.name, schema: IncidentSchema },
       { name: Counter.name, schema: CounterSchema },
+      { name: CorrectiveAction.name, schema: ActionSchema },
     ]),
   ],
-  controllers: [IncidentsController, MediaController, AiDraftController],
-  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService],
+  controllers: [IncidentsController, MediaController, AiDraftController, ActionsController],
+  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService, ActionsService, IncidentPdfService],
   exports: [IncidentsService],
 })
 export class IncidentsModule {}
