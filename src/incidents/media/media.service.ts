@@ -7,7 +7,7 @@ import { StorageService } from '../../storage/storage.service';
 import { TranscriptionService } from '../../transcription/transcription.service';
 import { Incident, IncidentDocument, MediaItem } from '../incident.schema';
 import { IncidentsService, MediaResponse, toMediaResponse } from '../incidents.service';
-import { looksLikeImage, MEDIA_RULES, MediaKind, normalizeMime, TranscriptStatus } from './media.types';
+import { looksLikeImage, MEDIA_RULES, sniffImage, MediaKind, normalizeMime, SPOKEN_LANGUAGES, TranscriptStatus } from './media.types';
 
 export interface UploadedFileLike {
   buffer: Buffer;
@@ -29,14 +29,20 @@ export class MediaService {
     private readonly transcription: TranscriptionService,
   ) {}
 
-  async upload(user: AuthUser, incidentId: string, file: UploadedFileLike | undefined): Promise<MediaResponse> {
+  async upload(user: AuthUser, incidentId: string, file: UploadedFileLike | undefined, language?: string): Promise<MediaResponse> {
     if (!file?.buffer?.length) throw new BadRequestException('Aucun fichier reçu (champ « file »)');
+    const spokenLanguage = language ? language.trim().toLowerCase() : null;
+    if (spokenLanguage && !(SPOKEN_LANGUAGES as readonly string[]).includes(spokenLanguage)) {
+      throw new BadRequestException('Langue non prise en charge : fr, ar ou en');
+    }
     const doc = await this.incidentsService.findVisible(user, incidentId);
     if (!this.incidentsService.canEdit(doc, user)) {
       throw new ForbiddenException('Seul le déclarant peut ajouter des fichiers à un brouillon ou un rapport renvoyé');
     }
 
-    const mime = normalizeMime(file.mimetype, file.originalname);
+    let mime = normalizeMime(file.mimetype, file.originalname);
+    // Le téléphone annonce parfois « image/jpeg » pour un PNG (ou l'inverse) : on se fie aux octets.
+    if (MEDIA_RULES[MediaKind.Photo].mimes.includes(mime)) mime = sniffImage(file.buffer) ?? mime;
     const kind = MEDIA_RULES[MediaKind.Photo].mimes.includes(mime) ? MediaKind.Photo
       : MEDIA_RULES[MediaKind.Audio].mimes.includes(mime) ? MediaKind.Audio : null;
     if (!kind) throw new BadRequestException(`Type de fichier non accepté : ${mime || 'inconnu'} (photos JPEG/PNG/WebP, audio M4A/AAC/MP3/WAV/OGG)`);
@@ -60,6 +66,7 @@ export class MediaService {
       size: file.size,
       uploadedBy: new Types.ObjectId(user.id),
       createdAt: new Date(),
+      spokenLanguage: kind === MediaKind.Audio ? spokenLanguage : null,
       transcript: {
         status: kind === MediaKind.Photo ? TranscriptStatus.None : willTranscribe ? TranscriptStatus.Pending : TranscriptStatus.Unavailable,
         text: '', language: null, error: null,
@@ -72,7 +79,7 @@ export class MediaService {
       await this.storage.delete(objectKey);
       throw e;
     }
-    if (willTranscribe) this.startTranscription(incidentId, mediaId, file.buffer, mime, objectKey);
+    if (willTranscribe) this.startTranscription(incidentId, mediaId, file.buffer, mime, objectKey, spokenLanguage);
     return toMediaResponse(String(doc._id), item);
   }
 
@@ -102,7 +109,7 @@ export class MediaService {
     if (item.transcript?.status === TranscriptStatus.Pending) return toMediaResponse(incidentId, item);
     const buffer = await this.storage.readBuffer(item.objectKey);
     await this.setTranscript(incidentId, item._id, { status: TranscriptStatus.Pending, text: '', language: null, error: null });
-    this.startTranscription(incidentId, item._id, buffer, item.mimeType, item.objectKey);
+    this.startTranscription(incidentId, item._id, buffer, item.mimeType, item.objectKey, item.spokenLanguage ?? null);
     return toMediaResponse(incidentId, { ...item, transcript: { status: TranscriptStatus.Pending, text: '', language: null, error: null } } as MediaItem);
   }
 
@@ -114,10 +121,12 @@ export class MediaService {
     return item;
   }
 
-  private startTranscription(incidentId: string, mediaId: Types.ObjectId, audio: Buffer, mime: string, key: string) {
+  private startTranscription(
+    incidentId: string, mediaId: Types.ObjectId, audio: Buffer, mime: string, key: string, language: string | null,
+  ) {
     const job = (async () => {
       try {
-        const r = await this.transcription.transcribe(audio, key.split('/').pop()!, mime);
+        const r = await this.transcription.transcribe(audio, key.split('/').pop()!, mime, language);
         await this.setTranscript(incidentId, mediaId, { status: TranscriptStatus.Done, text: r.text, language: r.language, error: null });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

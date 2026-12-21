@@ -64,6 +64,19 @@ describe('Incident media', () => {
     expect(detail.body.media[0].objectKey).toBeUndefined(); // chemin interne jamais exposé
   });
 
+  it('passes the spoken language chosen by the inspector to Whisper, and keeps it for a retry', async () => {
+    const id = await newIncident();
+    const r = await http().post(`/incidents/${id}/media`).set(as('inspector'))
+      .field('language', 'ar').attach('file', AUDIO, { filename: 'note.m4a', contentType: 'audio/mp4' }).expect(201);
+    expect(r.body.spokenLanguage).toBe('ar');
+    await settle();
+    await http().post(`/incidents/${id}/media/${r.body.id}/transcribe`).set(as('inspector')).expect(202);
+    await settle();
+    expect(transcriber.languages).toEqual(['ar', 'ar']);
+    await http().post(`/incidents/${id}/media`).set(as('inspector'))
+      .field('language', 'de').attach('file', AUDIO, { filename: 'n2.m4a', contentType: 'audio/mp4' }).expect(400);
+  });
+
   it('transcribes a voice note in the background', async () => {
     const id = await newIncident();
     const r = await upload(id, AUDIO, 'note.m4a', 'audio/mp4').expect(201);
@@ -101,6 +114,12 @@ describe('Incident media', () => {
   it('accepts octet-stream uploads by file extension (phones often send that)', async () => {
     const id = await newIncident();
     const r = await upload(id, PNG, 'IMG_001.png', 'application/octet-stream').expect(201);
+    expect(r.body.mimeType).toBe('image/png');
+  });
+
+  it('accepts a PNG sent as JPEG by the image picker, and stores its real type', async () => {
+    const id = await newIncident();
+    const r = await upload(id, PNG, 'scaled_1000.jpg', 'image/jpeg').expect(201);
     expect(r.body.mimeType).toBe('image/png');
   });
 

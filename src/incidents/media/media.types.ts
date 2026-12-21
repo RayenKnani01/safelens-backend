@@ -1,3 +1,6 @@
+/** Langues de note vocale proposées à l'inspecteur. */
+export const SPOKEN_LANGUAGES = ['fr', 'ar', 'en'] as const;
+
 export enum MediaKind {
   Photo = 'photo',
   Audio = 'audio',
@@ -35,6 +38,12 @@ export const MEDIA_RULES: Record<MediaKind, { mimes: string[]; maxBytes: number;
 export const MAX_UPLOAD_BYTES = Math.max(...Object.values(MEDIA_RULES).map((r) => r.maxBytes));
 
 /** Vérifie la signature binaire des images (le type annoncé par le client ne suffit pas). */
+/** Type réel d'une image d'après ses premiers octets (JPEG, PNG, WebP), sinon null. */
+export function sniffImage(buf: Buffer): string | null {
+  for (const mime of ['image/jpeg', 'image/png', 'image/webp']) if (looksLikeImage(buf, mime)) return mime;
+  return null;
+}
+
 export function looksLikeImage(buf: Buffer, mime: string): boolean {
   if (mime === 'image/jpeg') return buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
   if (mime === 'image/png') return buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));

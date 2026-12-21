@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Counter } from '../common/counter.schema';
 import { AuthUser } from '../common/decorators';
+import { SitesService } from '../sites/sites.service';
 import { UsersService } from '../users/users.service';
 import { userRef, UserMap, UserRef } from '../users/users.lookup';
 import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
@@ -11,6 +12,16 @@ import {
 } from './incident.enums';
 import { Incident, IncidentDocument, MediaItem } from './incident.schema';
 import { MediaKind, TranscriptStatus } from './media/media.types';
+
+export interface SiteSummary {
+  siteId: string | null;
+  siteName: string | null;
+  total: number;
+  open: number;
+  toValidate: number;
+  criticalOpen: number;
+  maxOpenSeverity: Severity | null;
+}
 
 export interface IncidentResponse {
   id: string;
@@ -23,12 +34,14 @@ export interface IncidentResponse {
   location: { lat: number; lng: number } | null;
   place: string;
   siteId: string | null;
+  siteName: string | null;
   reporter: UserRef | null;
   occurredAt: Date;
   createdAt: Date;
   updatedAt: Date;
   history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
   media: MediaResponse[];
+  aiDraft: AiDraftResponse;
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
@@ -43,6 +56,29 @@ export interface MediaResponse {
   /** Chemin à appeler avec le jeton (GET). */
   url: string;
   transcript: { status: TranscriptStatus; text: string; language: string | null; error: string | null };
+  /** Langue choisie pour une note vocale (fr, ar, en) ; null = automatique. */
+  spokenLanguage: string | null;
+}
+
+export interface AiDraftResponse {
+  status: 'none' | 'pending' | 'done' | 'failed' | 'unavailable';
+  error: string | null;
+  detectionRan: boolean;
+  detections: { mediaId: string; label: string; confidence: number; box: number[] }[];
+  proposal: Record<string, any> | null;
+  suggestedSeverity: string | null;
+  riskScore: number | null;
+  riskReason: string | null;
+  model: string | null;
+  generatedAt: Date | null;
+  accepted: boolean;
+  acceptedFields: string[];
+  /** Champs que l'IA n'a pas pu remplir : à demander à l'inspecteur. */
+  missingFields: string[];
+  suggestedSiteId: string | null;
+  suggestedSiteName: string | null;
+  /** Médias (photos, notes) pris en compte par cette analyse. */
+  analyzedMedia: string[];
 }
 
 export interface Page<T> {
@@ -60,9 +96,36 @@ export class IncidentsService {
     @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
     @InjectModel(Counter.name) private readonly counters: Model<Counter>,
     private readonly users: UsersService,
+    private readonly sites: SitesService,
   ) {}
 
   // ---------- lecture ----------
+
+  /**
+   * Incidents visibles regroupés par site (carte du tableau de bord) :
+   * total, ouverts (ni brouillon ni clôturé), à valider, critiques ouverts, gravité ouverte la plus haute.
+   */
+  async bySite(user: AuthUser): Promise<SiteSummary[]> {
+    const filter: FilterQuery<Incident> = { status: { $ne: IncidentStatus.Draft } };
+    if (!SEE_ALL_ROLES.includes(user.role)) filter.reporterId = new Types.ObjectId(user.id);
+    const docs = (await this.incidents.find(filter).exec()) as any[];
+    const rank = [Severity.Low, Severity.Medium, Severity.High, Severity.Critical];
+    const out = new Map<string, SiteSummary>();
+    for (const d of docs) {
+      const key = d.siteId ? String(d.siteId) : 'none';
+      const s = out.get(key) ?? { siteId: d.siteId ? key : null, siteName: this.sites.name(d.siteId ? key : null), total: 0, open: 0, toValidate: 0, criticalOpen: 0, maxOpenSeverity: null };
+      s.total++;
+      const open = d.status !== IncidentStatus.Closed;
+      if (open) {
+        s.open++;
+        if (d.severity === Severity.Critical) s.criticalOpen++;
+        if (!s.maxOpenSeverity || rank.indexOf(d.severity) > rank.indexOf(s.maxOpenSeverity)) s.maxOpenSeverity = d.severity;
+      }
+      if (d.status === IncidentStatus.Submitted) s.toValidate++;
+      out.set(key, s);
+    }
+    return [...out.values()].sort((a, b) => b.open - a.open || b.total - a.total);
+  }
 
   async list(user: AuthUser, q: ListIncidentsQuery): Promise<Page<IncidentResponse>> {
     const filter: FilterQuery<Incident> = {};
@@ -117,11 +180,13 @@ export class IncidentsService {
       throw new BadRequestException("La date de l'incident ne peut pas être dans le futur");
     }
     const history = [{ at: now, by: reporterId, from: null, to: IncidentStatus.Draft }];
+    if (dto.submit) this.assertComplete(dto.title);
+    if (dto.siteId) await this.assertSite(dto.siteId);
     if (dto.submit) history.push({ at: now, by: reporterId, from: IncidentStatus.Draft as any, to: IncidentStatus.Submitted });
 
     const doc = await this.incidents.create({
       reference: await this.nextReference(occurredAt.getFullYear()),
-      title: dto.title.trim(),
+      title: (dto.title ?? '').trim(),
       description: dto.description?.trim() ?? '',
       type: dto.type ?? IncidentType.Other,
       severity: dto.severity ?? Severity.Medium,
@@ -143,7 +208,9 @@ export class IncidentsService {
       throw new ForbiddenException('Seul le déclarant peut modifier un brouillon ou un rapport renvoyé');
     }
     const { location, siteId, occurredAt, ...rest } = dto;
-    Object.assign(doc, rest);
+    if (siteId) await this.assertSite(siteId);
+    // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur).
+    for (const [k, v] of Object.entries(rest)) if (v !== undefined) (doc as any)[k] = v;
     if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
     if (siteId) doc.siteId = new Types.ObjectId(siteId);
     if (occurredAt) doc.occurredAt = new Date(occurredAt);
@@ -158,6 +225,7 @@ export class IncidentsService {
     if (!this.allowed(rule, doc, user)) throw new ForbiddenException('Votre rôle ne permet pas cette action');
     const comment = dto.comment?.trim();
     if (rule.commentRequired && !comment) throw new BadRequestException('Un commentaire est obligatoire pour cette action');
+    if (dto.to === IncidentStatus.Submitted) this.assertComplete(doc.title);
 
     doc.history.push({ at: new Date(), by: new Types.ObjectId(user.id), from: doc.status, to: dto.to, comment });
     doc.status = dto.to;
@@ -166,6 +234,15 @@ export class IncidentsService {
   }
 
   // ---------- outils ----------
+
+  private async assertSite(id: string) {
+    if (!(await this.sites.exists(id))) throw new BadRequestException('Site inconnu ou inactif');
+  }
+
+  /** Un rapport envoyé doit avoir un titre. */
+  private assertComplete(title: string | undefined) {
+    if ((title ?? '').trim().length < 3) throw new BadRequestException('Un titre (au moins 3 caractères) est obligatoire pour envoyer le rapport');
+  }
 
   async findVisible(user: AuthUser, id: string): Promise<IncidentDocument> {
     const doc = isValidObjectId(id) ? await this.incidents.findById(id).exec() : null;
@@ -213,12 +290,14 @@ export class IncidentsService {
       location: coords?.length === 2 ? { lng: coords[0], lat: coords[1] } : null,
       place: d.place,
       siteId: d.siteId ? String(d.siteId) : null,
+      siteName: this.sites.name(d.siteId ? String(d.siteId) : null),
       reporter: userRef(map, d.reporterId),
       occurredAt: d.occurredAt,
       createdAt: (d as any).createdAt,
       updatedAt: (d as any).updatedAt,
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
+      aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id)),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
@@ -238,5 +317,30 @@ export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse
     createdAt: m.createdAt,
     url: `/incidents/${incidentId}/media/${String(m._id)}`,
     transcript: { status: t.status, text: t.text ?? '', language: t.language ?? null, error: t.error ?? null },
+    spokenLanguage: m.spokenLanguage ?? null,
+  };
+}
+
+export function toAiDraftResponse(
+  a: Incident['aiDraft'] | undefined,
+  siteName: (id: string | null) => string | null = () => null,
+): AiDraftResponse {
+  return {
+    status: a?.status ?? 'none',
+    error: a?.error ?? null,
+    detectionRan: a?.detectionRan ?? false,
+    detections: (a?.detections ?? []).map((x) => ({ mediaId: String(x.mediaId), label: x.label, confidence: x.confidence, box: x.box })),
+    proposal: a?.proposal ?? null,
+    suggestedSeverity: a?.suggestedSeverity ?? null,
+    riskScore: a?.riskScore ?? null,
+    riskReason: a?.riskReason ?? null,
+    model: a?.model ?? null,
+    generatedAt: a?.generatedAt ?? null,
+    accepted: !!a?.acceptedAt,
+    acceptedFields: a?.acceptedFields ?? [],
+    missingFields: a?.missingFields ?? [],
+    suggestedSiteId: a?.suggestedSiteId ? String(a.suggestedSiteId) : null,
+    suggestedSiteName: siteName(a?.suggestedSiteId ? String(a.suggestedSiteId) : null),
+    analyzedMedia: (a?.analyzedMedia ?? []).map(String),
   };
 }

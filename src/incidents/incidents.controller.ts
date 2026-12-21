@@ -17,6 +17,12 @@ export class IncidentsController {
     return this.incidents.list(user, query);
   }
 
+  /** Incidents (hors brouillons) regroupés par site, pour la carte du tableau de bord. */
+  @Get('stats/by-site')
+  bySite(@CurrentUser() user: AuthUser) {
+    return this.incidents.bySite(user);
+  }
+
   @Get(':id')
   get(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.incidents.get(user, id);

@@ -1,3 +1,6 @@
+import { Site } from '../src/sites/site.schema';
+import { SitesController } from '../src/sites/sites.controller';
+import { SitesService } from '../src/sites/sites.service';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -24,16 +27,45 @@ import { MediaController } from '../src/incidents/media/media.controller';
 import { MediaService } from '../src/incidents/media/media.service';
 import { StorageService } from '../src/storage/storage.service';
 import { TranscriptionResult, TranscriptionService } from '../src/transcription/transcription.service';
+import { AiDraftController } from '../src/incidents/ai/ai-draft.controller';
+import { AiDraftService } from '../src/incidents/ai/ai-draft.service';
+import { AiClientService, AiUnavailableError, ReportProposal } from '../src/ai/ai-client.service';
 import { FakeModel } from './fake-model';
+
+/** Faux service IA : détections et rapport scénarisés. */
+export class FakeAi {
+  enabled = true;
+  detectorReady = true;
+  llmReady = true;
+  detections = [{ label: 'no_helmet', confidence: 0.82, box: [0.1, 0.1, 0.2, 0.2] }];
+  proposal: ReportProposal = {
+    title: 'Ouvrier sans casque près du derrick',
+    description: 'Un ouvrier travaille sans casque à proximité du derrick pendant une manœuvre.',
+    type: 'ppe', probability: 3, consequence: 4,
+    hazards: ['Chute d’objets sur la tête'], actions: ['Faire porter le casque immédiatement'], questions: [],
+  };
+  reportCalls: any[] = [];
+  async detect() {
+    if (!this.detectorReady) throw new AiUnavailableError('Modèle de détection absent');
+    return { detections: this.detections, hazards: [] };
+  }
+  async report(input: any) {
+    this.reportCalls.push(input);
+    if (!this.llmReady) throw new AiUnavailableError('Ollama injoignable');
+    return { proposal: { ...this.proposal }, model: 'qwen2.5:3b' };
+  }
+}
 
 /** Faux service Whisper : renvoie un texte fixe, ou échoue. */
 export class FakeTranscriber {
   enabled = true;
   calls = 0;
+  languages: (string | null)[] = [];
   fail = false;
   text = 'Fuite d’huile sur la pompe, zone B.';
-  async transcribe(): Promise<TranscriptionResult> {
+  async transcribe(_a?: Buffer, _f?: string, _m?: string, language: string | null = null): Promise<TranscriptionResult> {
     this.calls++;
+    this.languages.push(language);
     await new Promise((r) => setTimeout(r, 5));
     if (this.fail) throw new Error('service indisponible');
     return { text: this.text, language: 'fr', duration: 3.2 };
@@ -44,17 +76,19 @@ export class FakeTranscriber {
 export async function createTestApp(opts: { storageDir?: string } = {}) {
   process.env.STORAGE_DIR = opts.storageDir ?? mkdtempSync(join(tmpdir(), 'safelens-test-'));
   const transcriber = new FakeTranscriber();
+  const ai = new FakeAi();
   const models = {
     users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>),
-    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], location: null, siteId: null, clientUuid: null }) as Partial<Incident>),
+    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
+    sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
   };
   const ref = await Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController],
     providers: [
       UsersService,
       AuthService,
@@ -62,9 +96,13 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       MediaService,
       StorageService,
       { provide: TranscriptionService, useValue: transcriber },
+      AiDraftService,
+      { provide: AiClientService, useValue: ai },
       { provide: getModelToken(User.name), useValue: models.users },
       { provide: getModelToken(Incident.name), useValue: models.incidents },
       { provide: getModelToken(Counter.name), useValue: models.counters },
+      { provide: getModelToken(Site.name), useValue: models.sites },
+      SitesService,
       { provide: APP_GUARD, useClass: JwtAuthGuard },
       { provide: APP_GUARD, useClass: RolesGuard },
     ],
@@ -72,5 +110,5 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const app: INestApplication = ref.createNestApplication();
   setupApp(app, ['http://localhost:5173']);
   await app.init();
-  return { app, models, transcriber, storageDir: process.env.STORAGE_DIR! };
+  return { app, models, transcriber, ai, storageDir: process.env.STORAGE_DIR! };
 }

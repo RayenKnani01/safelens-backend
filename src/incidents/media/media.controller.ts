@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller, Delete, Get, HttpCode, Param, Post, Res, StreamableFile, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -19,10 +20,18 @@ export class MediaController {
   @Roles(...REPORTER_ROLES)
   @Post()
   @ApiConsumes('multipart/form-data')
-  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiBody({ schema: { type: 'object', properties: {
+    file: { type: 'string', format: 'binary' },
+    language: { type: 'string', enum: ['fr', 'ar', 'en'], description: 'Langue parlée (notes vocales) ; vide = automatique' },
+  } } })
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
-  upload(@CurrentUser() user: AuthUser, @Param('id') id: string, @UploadedFile() file?: UploadedFileLike) {
-    return this.media.upload(user, id, file);
+  upload(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFile() file?: UploadedFileLike,
+    @Body('language') language?: string,
+  ) {
+    return this.media.upload(user, id, file, language);
   }
 
   @Get(':mediaId')

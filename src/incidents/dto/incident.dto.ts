@@ -15,8 +15,9 @@ export class LocationDto {
 }
 
 export class CreateIncidentDto {
-  @IsString() @Length(3, 150)
-  title: string;
+  /** Facultatif pour un brouillon (l'IA peut le proposer) ; obligatoire à l'envoi. */
+  @IsOptional() @IsString() @MaxLength(150)
+  title?: string;
 
   @IsOptional() @IsString() @MaxLength(5000)
   description?: string;
