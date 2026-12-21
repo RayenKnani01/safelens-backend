@@ -105,8 +105,9 @@ export class IncidentPdfService {
     // Photos
     const photos = (doc.media ?? []).filter((m) => m.kind === MediaKind.Photo && m.mimeType !== 'image/webp').slice(0, 4);
     if (photos.length) {
-      this.section(pdf, 'Photos');
       const w = (W - 12) / 2, h = w * 0.66;
+      this.room(pdf, h + 80); // le titre ne reste pas seul en bas de page
+      this.section(pdf, 'Photos');
       let col = 0;
       for (const m of photos) {
         if (col === 0) this.room(pdf, h + 10);
