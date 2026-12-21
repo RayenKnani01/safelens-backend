@@ -12,6 +12,7 @@ export interface NotificationResponse {
   body: string;
   incidentId: string | null;
   actionId: string | null;
+  targetId: string | null;
   read: boolean;
   createdAt: Date;
 }
@@ -22,6 +23,7 @@ export interface NotifyInput {
   body?: string;
   incidentId?: Types.ObjectId | string | null;
   actionId?: Types.ObjectId | string | null;
+  targetId?: Types.ObjectId | string | null;
 }
 
 const toId = (v: Types.ObjectId | string | null | undefined) => (v ? new Types.ObjectId(String(v)) : null);
@@ -42,7 +44,7 @@ export class NotificationsService {
       for (const id of ids) {
         await this.notifications.create({
           userId: new Types.ObjectId(id), kind: n.kind, title: n.title, body: n.body ?? '',
-          incidentId: toId(n.incidentId), actionId: toId(n.actionId), readAt: null,
+          incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
         });
       }
     } catch (e) {
@@ -93,6 +95,7 @@ function toResponse(d: any): NotificationResponse {
     body: d.body ?? '',
     incidentId: d.incidentId ? String(d.incidentId) : null,
     actionId: d.actionId ? String(d.actionId) : null,
+    targetId: d.targetId ? String(d.targetId) : null,
     read: !!d.readAt,
     createdAt: d.createdAt,
   };

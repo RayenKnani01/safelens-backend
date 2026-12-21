@@ -24,6 +24,9 @@ function matchValue(value: any, cond: any): boolean {
         case '$ne': return !same(value, arg);
         case '$gte': return value != null && value >= arg;
         case '$lte': return value != null && value <= arg;
+        case '$lt': return value != null && value < arg;
+        case '$gt': return value != null && value > arg;
+        case '$exists': return (value !== undefined && value !== null) === !!arg;
         case '$regex': return typeof value === 'string' && new RegExp(arg, cond.$options).test(value);
         case '$options': return true;
         default: throw new Error(`FakeModel: opérateur non géré ${op}`);
@@ -50,6 +53,7 @@ class FakeQuery<R> {
   skip(n: number) { this.skipN = n; return this; }
   limit(n: number) { this.limitN = n; return this; }
   lean() { return this; }
+  select(_spec: string) { return this; }
   async exec(): Promise<R> {
     let r: any = this.run();
     if (Array.isArray(r)) {
@@ -105,7 +109,23 @@ export class FakeModel<T extends Record<string, any>> {
         this.docs.push(doc);
       }
       if (doc && update.$inc) for (const [k, v] of Object.entries(update.$inc)) doc[k] = (doc[k] ?? 0) + v;
+      if (doc && (update as any).$set) Object.assign(doc, (update as any).$set);
       return doc ?? null;
+    });
+  }
+
+  updateOne(q: Query, update: { $set?: Record<string, unknown> }) {
+    return new FakeQuery(() => {
+      const doc = this.docs.find((d) => matches(d, q));
+      if (doc && update.$set) Object.assign(doc, update.$set);
+      return { matchedCount: doc ? 1 : 0, modifiedCount: doc ? 1 : 0 };
+    });
+  }
+
+  /** Pas d'Atlas Search en mémoire : $vectorSearch échoue, comme sur un MongoDB local. */
+  aggregate(_pipeline: unknown[]) {
+    return new FakeQuery<any[]>(() => {
+      throw new Error('$vectorSearch non disponible (FakeModel)');
     });
   }
 

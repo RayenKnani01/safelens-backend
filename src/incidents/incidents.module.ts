@@ -34,6 +34,6 @@ import { TranscriptionService } from '../transcription/transcription.service';
   ],
   controllers: [IncidentsController, MediaController, AiDraftController, ActionsController],
   providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService, ActionsService, IncidentPdfService, StatsService, IncidentsExportService],
-  exports: [IncidentsService],
+  exports: [IncidentsService, StatsService, MongooseModule],
 })
 export class IncidentsModule {}

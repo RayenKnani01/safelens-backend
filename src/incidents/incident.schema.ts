@@ -193,6 +193,14 @@ export class Incident {
   @Prop({ type: String, default: null })
   clientUuid: string | null;
 
+  /** Recherche sémantique (assistant) : vecteur du texte de l'incident, recalculé quand il change. */
+  @Prop({ type: [Number], default: undefined, select: false })
+  embedding?: number[];
+
+  @Prop({ type: Boolean, default: true, index: true })
+  embeddingStale: boolean;
+
+
   @Prop({ type: [HistoryEntry], default: [] })
   history: HistoryEntry[];
 

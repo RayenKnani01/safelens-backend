@@ -231,6 +231,7 @@ export class IncidentsService {
     if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
     if (siteId) doc.siteId = new Types.ObjectId(siteId);
     if (occurredAt) doc.occurredAt = new Date(occurredAt);
+    doc.embeddingStale = true; // l'assistant recalculera son vecteur
     await doc.save();
     return this.toResponse(doc, await this.lookupUsers([doc]), user);
   }
