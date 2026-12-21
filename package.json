@@ -10,6 +10,7 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "jest --runInBand",
     "seed": "ts-node src/database/seed.ts",
+    "seed:history": "ts-node src/database/seed-history.ts",
     "seed:prod": "node dist/database/seed.js",
     "start:mem": "ts-node --transpile-only test/dev-server.ts"
   },
@@ -38,6 +39,7 @@
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
+    "exceljs": "^4.4.0",
     "mongoose": "^8.24.15",
     "pdfkit": "^0.17.2",
     "reflect-metadata": "^0.2.2",

@@ -35,6 +35,8 @@ import { CorrectiveAction } from '../src/incidents/actions/action.schema';
 import { ActionsController } from '../src/incidents/actions/actions.controller';
 import { ActionsService } from '../src/incidents/actions/actions.service';
 import { IncidentPdfService } from '../src/incidents/pdf/incident-pdf.service';
+import { IncidentsExportService } from '../src/incidents/stats/incidents-export.service';
+import { StatsService } from '../src/incidents/stats/stats.service';
 import { Notification } from '../src/notifications/notification.schema';
 import { NotificationsController } from '../src/notifications/notifications.controller';
 import { NotificationsService } from '../src/notifications/notifications.service';
@@ -89,7 +91,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
-    actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null }) as unknown as Partial<CorrectiveAction>),
+    actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
   };
   const ref = await Test.createTestingModule({
@@ -114,6 +116,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       SitesService,
       ActionsService,
       IncidentPdfService,
+      StatsService,
+      IncidentsExportService,
       NotificationsService,
       { provide: getModelToken(CorrectiveAction.name), useValue: models.actions },
       { provide: getModelToken(Notification.name), useValue: models.notifications },

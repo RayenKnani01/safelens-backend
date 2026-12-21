@@ -8,6 +8,8 @@ import { CorrectiveAction, ActionSchema } from './actions/action.schema';
 import { ActionsController } from './actions/actions.controller';
 import { ActionsService } from './actions/actions.service';
 import { IncidentPdfService } from './pdf/incident-pdf.service';
+import { IncidentsExportService } from './stats/incidents-export.service';
+import { StatsService } from './stats/stats.service';
 import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
 import { IncidentsService } from './incidents.service';
@@ -31,7 +33,7 @@ import { TranscriptionService } from '../transcription/transcription.service';
     ]),
   ],
   controllers: [IncidentsController, MediaController, AiDraftController, ActionsController],
-  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService, ActionsService, IncidentPdfService],
+  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService, ActionsService, IncidentPdfService, StatsService, IncidentsExportService],
   exports: [IncidentsService],
 })
 export class IncidentsModule {}

@@ -67,6 +67,10 @@ export class CorrectiveAction {
   @Prop({ type: Date, default: null })
   overdueNotifiedAt: Date | null;
 
+  /** Escalade au responsable HSE déjà faite (retard prolongé). */
+  @Prop({ type: Date, default: null })
+  escalatedAt: Date | null;
+
   @Prop({ type: [ActionEvent], default: [] })
   history: ActionEvent[];
 }

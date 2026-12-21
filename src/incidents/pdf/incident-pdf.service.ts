@@ -2,26 +2,18 @@ import { Injectable, Logger } from '@nestjs/common';
 import PDFDocument from 'pdfkit';
 import { AuthUser } from '../../common/decorators';
 import { StorageService } from '../../storage/storage.service';
-import { ActionStatus } from '../actions/action.schema';
 import { ActionsService } from '../actions/actions.service';
 import { severityFromScore } from '../ai/risk-matrix';
-import { IncidentStatus, IncidentType, Severity } from '../incident.enums';
+import { Severity } from '../incident.enums';
+import { ACTION_STATUS_LABELS, DETECTION_LABELS, SEVERITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../labels';
 import { IncidentsService } from '../incidents.service';
 import { MediaKind } from '../media/media.types';
 
-const TYPE: Record<IncidentType, string> = {
-  ppe: 'EPI manquant', fire: 'Incendie', smoke: 'Fumée', leak: 'Fuite', spill: 'Déversement', fall: 'Chute / hauteur',
-  electrical: 'Électrique', near_miss: 'Presque-accident', other: 'Autre',
-};
-const SEVERITY: Record<Severity, string> = { low: 'Faible', medium: 'Moyenne', high: 'Élevée', critical: 'Critique' };
-const STATUS: Record<IncidentStatus, string> = {
-  draft: 'Brouillon', submitted: 'À valider', returned: 'Renvoyé', approved: 'Validé',
-  actions_in_progress: 'Actions en cours', verification: 'En vérification', closed: 'Clôturé',
-};
-const ACTION_STATUS: Record<ActionStatus, string> = { open: 'À faire', done: 'Réalisée', verified: 'Vérifiée' };
-const DETECTION: Record<string, string> = {
-  person: 'personne', helmet: 'casque', no_helmet: 'sans casque', vest: 'gilet', no_vest: 'sans gilet', fire: 'feu', smoke: 'fumée',
-};
+const TYPE = TYPE_LABELS;
+const SEVERITY = SEVERITY_LABELS;
+const STATUS = STATUS_LABELS;
+const ACTION_STATUS = ACTION_STATUS_LABELS;
+const DETECTION = DETECTION_LABELS;
 const SEV_COLOR: Record<Severity, string> = { low: '#2E9E6B', medium: '#E0A100', high: '#F06A1D', critical: '#D7263D' };
 const BRAND = '#5B3FD9';
 const INK = '#1C1B29';
