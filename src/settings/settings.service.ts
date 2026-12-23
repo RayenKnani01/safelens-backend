@@ -5,6 +5,8 @@ import { AppSettings, DEFAULT_MAX_SITES } from './app-settings.schema';
 
 export interface SettingsResponse {
   maxSitesPerUser: number;
+  signupEnabled: boolean;
+  allowedEmailDomains: string[];
 }
 
 @Injectable()
@@ -13,11 +15,16 @@ export class SettingsService {
 
   async get(): Promise<SettingsResponse> {
     const doc = await this.settings.findOne({ _id: 'app' }).exec();
-    return { maxSitesPerUser: doc?.maxSitesPerUser ?? DEFAULT_MAX_SITES };
+    return {
+      maxSitesPerUser: doc?.maxSitesPerUser ?? DEFAULT_MAX_SITES,
+      signupEnabled: doc?.signupEnabled ?? true,
+      allowedEmailDomains: [...(doc?.allowedEmailDomains ?? [])],
+    };
   }
 
   async update(patch: Partial<SettingsResponse>): Promise<SettingsResponse> {
-    await this.settings.findOneAndUpdate({ _id: 'app' }, { $set: patch }, { upsert: true }).exec();
+    const set = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+    await this.settings.findOneAndUpdate({ _id: 'app' }, { $set: set }, { upsert: true }).exec();
     return this.get();
   }
 }

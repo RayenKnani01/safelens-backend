@@ -9,7 +9,9 @@ import { Test } from '@nestjs/testing';
 import { Connection } from 'mongoose';
 import request from 'supertest';
 import { setupApp } from '../src/setup';
+import { AccountStatus } from '../src/users/user.schema';
 import { UsersService } from '../src/users/users.service';
+import { currentStep, totpAt } from '../src/auth/totp';
 import { Role } from '../src/common/role.enum';
 
 const uri = process.env.MONGODB_URI_TEST;
@@ -30,6 +32,9 @@ run('real MongoDB', () => {
     process.env.MONGODB_URI = uri;
     process.env.STORAGE_DIR = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'safelens-mongo-'));
     process.env.AI_SERVICE_URL = '';
+    process.env.OTP_EXEMPT_DOMAINS = 'test.tn';
+    process.env.SMTP_USER = '';
+    process.env.SMTP_PASS = '';
     const { AppModule } = await import('../src/app.module');
     const ref = await Test.createTestingModule({ imports: [AppModule] }).compile();
     const conn = ref.get<Connection>(getConnectionToken());
@@ -103,5 +108,90 @@ run('real MongoDB', () => {
     const users = await request(app.getHttpServer()).get('/users')
       .set('Authorization', `Bearer ${await login()}`).expect(200);
     expect(users.body.map((u: any) => u.email)).toContain('admin@test.tn');
+  });
+
+  it('accounts: lockout, codes, sessions and recovery codes use atomic updates', async () => {
+    const http = () => request(app.getHttpServer());
+    const users = app.get(UsersService);
+    await users.create({ fullName: 'Lock', email: 'lock@test.tn', password: 'Lock@2026', role: Role.Inspector });
+    const tries = await Promise.all(Array.from({ length: 12 }, () => http().post('/auth/login').send({ email: 'lock@test.tn', password: 'faux' })));
+    expect(tries.filter((r) => r.status === 401)).toHaveLength(5);
+    expect(tries.filter((r) => r.status === 429)).toHaveLength(7);
+
+    const h = { Authorization: `Bearer ${await login()}` };
+    const list = (await http().get('/users').set(h).expect(200)).body;
+    const locked = list.find((u: any) => u.email === 'lock@test.tn');
+    expect(locked).toMatchObject({ status: 'active' });
+    expect(locked.lockedUntil).toBeTruthy();
+    await http().post(`/users/${locked.id}/unlock`).set(h).expect(200);
+
+    const inv = (await http().post('/users/invite').set(h).send({ fullName: 'Invitée', email: 'invitee@test.tn', role: 'inspector' }).expect(201)).body;
+    expect(inv).toMatchObject({ sent: false, user: { status: 'invited' } });
+    const accept = () => http().post('/auth/invitation/accept').send({ email: 'invitee@test.tn', code: inv.code, password: 'Invitee2026' });
+    expect((await Promise.all([accept(), accept()])).map((r) => r.status).sort()).toEqual([200, 400]);
+
+    const s = (await http().post('/auth/login').send({ email: 'invitee@test.tn', password: 'Invitee2026' }).expect(200)).body;
+    const me = { Authorization: `Bearer ${s.accessToken}` };
+    const { secret } = (await http().post('/auth/me/totp/setup').set(me).send({ password: 'Invitee2026' }).expect(200)).body;
+    const step = currentStep();
+    const { recoveryCodes } = (await http().post('/auth/me/totp/enable').set(me).send({ code: totpAt(secret, step) }).expect(200)).body;
+    const challenge = async () => (await http().post('/auth/login').send({ email: 'invitee@test.tn', password: 'Invitee2026' }).expect(200)).body;
+    const c = await challenge();
+    expect(c).toMatchObject({ otpRequired: true, method: 'totp' });
+    await http().post('/auth/login/verify').send({ challengeId: c.challengeId, code: totpAt(secret, step) }).expect(400);
+    const ok = (await http().post('/auth/login/verify').send({ challengeId: c.challengeId, code: recoveryCodes[0] }).expect(200)).body;
+    await http().post('/auth/login/verify').send({ challengeId: (await challenge()).challengeId, code: recoveryCodes[0] }).expect(400);
+
+    expect((await http().get('/auth/me/sessions').set(me).expect(200)).body).toHaveLength(2);
+    await http().delete('/auth/me/sessions').set(me).expect(204);
+    await http().get('/auth/me').set({ Authorization: `Bearer ${ok.accessToken}` }).expect(401);
+    await http().get('/auth/me').set(me).expect(200);
+    expect((await http().post('/auth/login').send({ email: 'invitee@test.tn', password: 'Invitee2026', deviceToken: ok.deviceToken })).body.otpRequired).toBe(true);
+    expect((await http().get('/settings').set(h).expect(200)).body).toMatchObject({ signupEnabled: true, allowedEmailDomains: [] });
+    expect((await http().patch('/settings').set(h).send({ allowedEmailDomains: ['etap.com.tn'] }).expect(200)).body.allowedEmailDomains).toEqual(['etap.com.tn']);
+  });
+
+  it('users: every administrator action saves on real MongoDB', async () => {
+    const http = () => request(app.getHttpServer());
+    const h = { Authorization: `Bearer ${await login()}` };
+    const users = app.get(UsersService);
+    const u = await users.create({ fullName: 'Géré', email: 'gere@test.tn', password: 'Gere@2026', role: Role.Inspector });
+    const id = String(u._id);
+    const patch = async (body: object) => (await http().patch(`/users/${id}`).set(h).send(body).expect(200)).body;
+    const site = (await http().get('/sites').set(h).expect(200)).body[0]?.id;
+
+    // Un seul champ envoyé : les autres restent.
+    expect(await patch({ isActive: false })).toMatchObject({ isActive: false, fullName: 'Géré', role: 'inspector', language: 'fr' });
+    await http().post('/auth/login').send({ email: 'gere@test.tn', password: 'Gere@2026' }).expect(403);
+    expect(await patch({ isActive: true })).toMatchObject({ isActive: true, fullName: 'Géré' });
+    expect(await patch({ role: 'supervisor' })).toMatchObject({ role: 'supervisor', isActive: true, fullName: 'Géré' });
+    if (site) expect(await patch({ siteIds: [site] })).toMatchObject({ siteIds: [site], role: 'supervisor' });
+    expect(await patch({ siteIds: [] })).toMatchObject({ siteIds: [], role: 'supervisor' });
+
+    // Un compte d'avant cette fonction, sans les nouveaux champs.
+    await app.get<Connection>(getConnectionToken()).collection('users').updateOne({ _id: u._id }, {
+      $unset: { status: 1, siteIds: 1, emailVerifiedAt: 1, requestNote: 1, lastLoginAt: 1, totpSecret: 1, totpEnabledAt: 1, totpLastStep: 1, recoveryHashes: 1 },
+    });
+    expect(await patch({ isActive: false })).toMatchObject({ isActive: false, status: 'active' });
+    expect(await patch({ isActive: true, role: 'inspector' })).toMatchObject({ isActive: true, role: 'inspector' });
+
+    await http().post(`/users/${id}/unlock`).set(h).expect(200);
+    await http().post(`/users/${id}/logout`).set(h).expect(204);
+    await http().post(`/users/${id}/reset-totp`).set(h).expect(400); // pas d'application activée
+    await http().delete(`/users/${id}`).set(h).expect(400); // déjà servi
+    const inv = (await http().post('/users/invite').set(h).send({ fullName: 'À annuler', email: 'annuler@test.tn', role: 'viewer' }).expect(201)).body;
+    expect((await http().post(`/users/${inv.user.id}/invite`).set(h).expect(200)).body.code).not.toBe(inv.code);
+    await http().delete(`/users/${inv.user.id}`).set(h).expect(204);
+
+    for (const [email, decide] of [['ok@test.tn', 'approve'], ['non@test.tn', 'reject']] as const) {
+      const p = await users.add({ fullName: 'Demande', email, passwordHash: 'x', role: Role.Inspector, status: AccountStatus.Pending, isActive: false });
+      const r = await http().post(`/users/${p._id}/${decide}`).set(h).send(decide === 'approve' ? { role: 'inspector', siteIds: site ? [site] : [] } : { reason: 'Test' }).expect(200);
+      expect(r.body.status).toBe(decide === 'approve' ? 'active' : 'rejected');
+    }
+
+    await http().patch('/settings').set(h).send({ signupEnabled: false }).expect(200);
+    expect((await http().patch('/settings').set(h).send({ maxSitesPerUser: 5 }).expect(200)).body).toMatchObject({ signupEnabled: false, maxSitesPerUser: 5 });
+    await http().patch('/auth/me').set(h).send({ language: 'en' }).expect(200);
+    expect((await http().get('/auth/me').set(h).expect(200)).body).toMatchObject({ fullName: 'Admin Test', language: 'en' });
   });
 });

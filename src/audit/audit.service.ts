@@ -31,7 +31,7 @@ export interface AuditResponse {
 }
 
 /** Champs du corps de requête qu'on peut garder dans le journal (jamais de mot de passe, jeton ou contenu libre long). */
-const SAFE_KEYS = ['to', 'accepted', 'status', 'role', 'isActive', 'severity', 'type', 'siteId', 'siteIds', 'maxSitesPerUser', 'assigneeId', 'dueDate', 'fields', 'month', 'templateId', 'language'];
+const SAFE_KEYS = ['to', 'accepted', 'status', 'role', 'isActive', 'severity', 'type', 'siteId', 'siteIds', 'maxSitesPerUser', 'assigneeId', 'dueDate', 'fields', 'month', 'templateId', 'language', 'signupEnabled', 'allowedEmailDomains'];
 
 @Injectable()
 export class AuditService {

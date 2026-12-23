@@ -20,6 +20,7 @@ export enum NotificationKind {
   InspectionOverdue = 'inspection_overdue',
   HandoverPosted = 'handover_posted',
   MonthlyReport = 'monthly_report',
+  AccountRequested = 'account_requested',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */
