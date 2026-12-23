@@ -93,7 +93,8 @@ export class UsersService {
     if (dto.isActive && user.status !== AccountStatus.Active) throw new BadRequestException('Validez la demande ou l’invitation avant d’activer ce compte.');
     if (user.role === Role.Admin && isUsable(user) && (dto.isActive === false || (dto.role && dto.role !== Role.Admin))) await this.assertNotLastAdmin(user);
     const { siteId, siteIds, ...rest } = dto;
-    Object.assign(user, rest);
+    // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur, et Mongoose refuserait tout).
+    for (const [k, v] of Object.entries(rest)) if (v !== undefined) (user as any)[k] = v;
     const wanted = siteIds ?? (siteId ? [siteId] : undefined);
     if (wanted) {
       user.siteIds = await this.checkSites(wanted);

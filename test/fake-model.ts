@@ -88,7 +88,13 @@ export class FakeModel<T extends Record<string, any>> {
     // Horodatage strictement croissant pour un tri stable.
     const createdAt = new Date(Date.now() + this.seq++);
     const doc: any = { _id: new Types.ObjectId(), createdAt, updatedAt: createdAt, ...defaults, ...data };
-    doc.save = async () => { doc.updatedAt = new Date(); return doc; };
+    doc.save = async () => {
+      // Comme Mongoose : « undefined » efface la valeur, et un champ obligatoire effacé fait échouer l'enregistrement.
+      const erased = Object.keys(doc).filter((k) => doc[k] === undefined);
+      if (erased.length) throw new Error(`FakeModel : validation refusée, champ(s) effacé(s) : ${erased.join(', ')}`);
+      doc.updatedAt = new Date();
+      return doc;
+    };
     doc.toObject = () => ({ ...doc });
     return doc;
   }
