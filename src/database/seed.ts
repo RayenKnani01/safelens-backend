@@ -35,6 +35,17 @@ async function run() {
     console.log(`+ ${email} (${role})`);
   }
 
+  // Comptes de démo : sites réels à la place de l'ancien « Site Démo », sauf si l'administrateur a déjà choisi.
+  const codes: Partial<Record<Role, string[]>> = { [Role.Inspector]: ['EBM', 'SBR', 'NWR'], [Role.Supervisor]: ['EBM', 'ASH', 'SKH'] };
+  for (const [, email, role] of DEMO_USERS) {
+    const u = await users.findByEmail(email);
+    if (!u || !codes[role] || u.siteIds?.length) continue;
+    const ids = (await sites.find({ code: { $in: codes[role] }, active: true }).exec()).map((s: any) => String(s._id));
+    if (!ids.length) continue;
+    await users.update(String(u._id), { siteIds: ids });
+    console.log(`+ ${email} : ${ids.length} site(s)`);
+  }
+
   const n = await seedDemoIncidents(users, app.get(IncidentsService));
   if (n) console.log(`+ ${n} incidents de démo`);
 
