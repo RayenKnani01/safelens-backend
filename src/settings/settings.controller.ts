@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsInt, IsOptional, Matches, Max, Min } from 'class-validator';
@@ -53,6 +53,7 @@ export class SettingsController {
   @Post('test-mail') @HttpCode(204)
   async testMail(@Body() dto: TestMailDto) {
     this.mail.assertReady();
+    if (!this.mail.canDeliver(dto.to)) throw new BadRequestException('Cette adresse ne peut pas recevoir d’e-mail.');
     await this.mail.send(dto.to, templates.test());
   }
 }
