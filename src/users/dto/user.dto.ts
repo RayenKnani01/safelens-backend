@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsEnum, IsIn, IsMongoId, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsMongoId, IsOptional, IsString, Length, MaxLength, MinLength } from 'class-validator';
 import { Role } from '../../common/role.enum';
 
 export class CreateUserDto {
@@ -18,6 +18,10 @@ export class CreateUserDto {
   @IsOptional() @IsMongoId()
   siteId?: string;
 
+  /** Sites où l'employé travaille ; le maximum se règle dans les paramètres. */
+  @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(50) @IsMongoId({ each: true })
+  siteIds?: string[];
+
   @IsOptional() @IsIn(['fr', 'ar', 'en'])
   language?: string;
 }
@@ -31,6 +35,10 @@ export class UpdateUserDto {
 
   @IsOptional() @IsMongoId()
   siteId?: string;
+
+  /** Sites où l'employé travaille ; le maximum se règle dans les paramètres. */
+  @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(50) @IsMongoId({ each: true })
+  siteIds?: string[];
 
   @IsOptional() @IsIn(['fr', 'ar', 'en'])
   language?: string;

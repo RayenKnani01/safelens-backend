@@ -13,6 +13,8 @@ export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
 export interface AuthUser {
   id: string;
   role: Role;
+  /** Sites où il travaille (filtre « mes sites »). */
+  siteIds?: string[];
 }
 
 /** Utilisateur du jeton JWT courant. */
