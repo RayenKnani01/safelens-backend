@@ -11,6 +11,7 @@
     "test": "jest --runInBand",
     "seed": "ts-node src/database/seed.ts",
     "seed:history": "ts-node src/database/seed-history.ts",
+    "mail:setup": "node scripts/mail-setup.mjs",
     "reset-password": "ts-node src/database/reset-password.ts",
     "seed:prod": "node dist/database/seed.js",
     "start:mem": "ts-node --transpile-only test/dev-server.ts",

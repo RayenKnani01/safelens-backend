@@ -3,6 +3,7 @@ import request from 'supertest';
 import { base32Decode, base32Encode, currentStep, matchTotp, totpAt } from '../src/auth/totp';
 import { seal, unseal } from '../src/auth/crypto';
 import { Role } from '../src/common/role.enum';
+import { MailService } from '../src/mail/mail.service';
 import { templates } from '../src/mail/mail.templates';
 import { UsersService } from '../src/users/users.service';
 import { createTestApp } from './test-app';
@@ -149,6 +150,17 @@ describe('comptes, codes et sessions', () => {
       await http().post('/auth/register/verify').send({ challengeId: c.challengeId, code: t.mail.code(FORM.email) }).expect(200, { status: 'pending' });
       return t.models.users.docs.find((u) => u.email === FORM.email);
     };
+
+    it('prévient la boîte qui envoie si aucun administrateur n’a de vraie adresse', async () => {
+      const c = await register();
+      await http().post('/auth/register/verify').send({ challengeId: c.challengeId, code: t.mail.code(FORM.email) }).expect(200);
+      expect(t.mail.last('boite@gmail.com').text).toContain(FORM.email);
+
+      const cfg = (user: string) => ({ getOrThrow: () => ({ host: 'h', port: 465, user, pass: user && 'x', from: '', exemptDomains: ['safelens.tn'], console: true }) }) as any;
+      expect(new MailService(cfg('moi@gmail.com')).reachable(['admin@safelens.tn'])).toEqual(['moi@gmail.com']);
+      expect(new MailService(cfg('moi@gmail.com')).reachable(['admin@safelens.tn', 'chef@mail.com'])).toEqual(['chef@mail.com']);
+      expect(new MailService(cfg('')).reachable(['admin@safelens.tn'])).toEqual([]);
+    });
 
     it('vérifie l’adresse, prévient l’administrateur, puis ouvre le compte après validation', async () => {
       const h = await admin();

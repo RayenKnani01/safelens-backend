@@ -75,6 +75,7 @@ export class FakeMail {
   fail = false;
   sent: { to: string; mail: Mail }[] = [];
   canDeliver(email: string) { return this.mode !== 'off' && !/@(t|test|safelens)\.tn$/.test(email); }
+  reachable(emails: string[]) { const real = emails.filter((e) => this.canDeliver(e)); return real.length ? real : ['boite@gmail.com']; }
   assertReady() { if (this.mode === 'off') throw new ServiceUnavailableException({ statusCode: 503, code: 'mail_off', message: 'off' }); }
   async send(to: string, mail: Mail) {
     if (!this.canDeliver(to)) return;

@@ -212,8 +212,9 @@ export class AuthService {
     await this.notifications.notifyRoles([Role.Admin], {
       kind: NotificationKind.AccountRequested, title: 'Demande de compte', body: `${user.fullName} · ${user.email}`, targetId: user._id,
     });
-    for (const a of await this.users.list(Role.Admin)) {
-      if (isUsable(a)) this.mail.post(a.email, templates.request(user.fullName, user.email, user.requestNote, this.web('/users')));
+    const admins = (await this.users.list(Role.Admin)).filter(isUsable).map((a) => a.email);
+    for (const to of this.mail.reachable(admins)) {
+      this.mail.post(to, templates.request(user.fullName, user.email, user.requestNote, this.web('/users')));
     }
     return { status: AccountStatus.Pending };
   }

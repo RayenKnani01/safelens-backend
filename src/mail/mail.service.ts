@@ -53,6 +53,12 @@ export class MailService implements OnApplicationBootstrap {
     return this.mode !== 'off' && !this.cfg.exemptDomains.includes(email.split('@').pop()!.toLowerCase());
   }
 
+  /** Adresses qui reçoivent vraiment ; si aucune (admin@safelens.tn n'existe pas), la boîte qui envoie. */
+  reachable(emails: string[]): string[] {
+    const real = emails.filter((e) => this.canDeliver(e));
+    return real.length || !this.cfg.user ? real : [this.cfg.user];
+  }
+
   assertReady() {
     if (this.mode === 'off') {
       throw new ServiceUnavailableException({ statusCode: 503, code: 'mail_off', message: 'L’envoi d’e-mails n’est pas configuré. Contactez un administrateur.' });

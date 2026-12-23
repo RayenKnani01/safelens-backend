@@ -35,7 +35,8 @@ Optional, against a real database. It is **wiped**, so its name must contain `te
 
 Rules: 6-digit codes, 10 minutes, 5 tries, used once, stored as a keyed hash. 5 wrong passwords lock the sign-in for 15 minutes;
 a trusted device has its own counter, so a stranger cannot lock the owner out. A token stops working as soon as its session is closed.
-E-mail goes through SMTP (`SMTP_USER`, `SMTP_PASS`, see `.env.example`). Without it, codes are printed in the server window in
+E-mail goes through SMTP (`SMTP_USER`, `SMTP_PASS`): `npm run mail:setup` asks for them, checks them and fills `.env`.
+New account requests are mailed to the admins, or to the sending mailbox when no admin has a real address. Without it, codes are printed in the server window in
 development and the features are off in production. `OTP_EXEMPT_DOMAINS` skips the code for the demo addresses, which do not exist.
 Changing `JWT_SECRET` signs everyone out and makes authenticator apps unreadable: use a recovery code or `reset-totp`.
 Locked out of an account that cannot receive e-mail: `npm run reset-password -- admin@safelens.tn`.
