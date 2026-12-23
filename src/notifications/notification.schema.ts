@@ -16,6 +16,8 @@ export enum NotificationKind {
   ActionEscalated = 'action_escalated',
   InspectionAssigned = 'inspection_assigned',
   InspectionDone = 'inspection_done',
+  InspectionReminder = 'inspection_reminder',
+  InspectionOverdue = 'inspection_overdue',
   HandoverPosted = 'handover_posted',
   MonthlyReport = 'monthly_report',
 }

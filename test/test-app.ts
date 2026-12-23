@@ -51,7 +51,7 @@ import { AuditService } from '../src/audit/audit.service';
 import { Handover } from '../src/handovers/handover.schema';
 import { HandoversController } from '../src/handovers/handovers.controller';
 import { HandoversService } from '../src/handovers/handovers.service';
-import { ChecklistTemplate, Inspection } from '../src/inspections/inspection.schema';
+import { ChecklistTemplate, Inspection, InspectionSchedule } from '../src/inspections/inspection.schema';
 import { InspectionsController } from '../src/inspections/inspections.controller';
 import { InspectionsService } from '../src/inspections/inspections.service';
 
@@ -128,7 +128,10 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
     checklists: new FakeModel<ChecklistTemplate>({ active: true } as Partial<ChecklistTemplate>),
-    inspections: new FakeModel<Inspection>(() => ({ answers: [], incidentIds: [], note: '', completedAt: null }) as unknown as Partial<Inspection>),
+    inspections: new FakeModel<Inspection>(() => ({
+      answers: [], incidentIds: [], note: '', completedAt: null, photos: [], spontaneous: false, scheduleId: null, reminderSentAt: null, escalatedAt: null,
+    }) as unknown as Partial<Inspection>),
+    schedules: new FakeModel<InspectionSchedule>({ active: true, lastDueDate: null, weekday: 1, dayOfMonth: 1 } as Partial<InspectionSchedule>),
     handovers: new FakeModel<Handover>(() => ({ acknowledgedBy: [], inProgress: [], risks: [], toDo: [], transcript: '', summary: '', error: '' }) as unknown as Partial<Handover>),
     reports: new FakeModel<MonthlyReport>(),
     audit: new FakeModel<AuditEntry>(),
@@ -166,6 +169,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       AuditService,
       { provide: getModelToken(ChecklistTemplate.name), useValue: models.checklists },
       { provide: getModelToken(Inspection.name), useValue: models.inspections },
+      { provide: getModelToken(InspectionSchedule.name), useValue: models.schedules },
       { provide: getModelToken(Handover.name), useValue: models.handovers },
       { provide: getModelToken(MonthlyReport.name), useValue: models.reports },
       { provide: getModelToken(AuditEntry.name), useValue: models.audit },

@@ -4,7 +4,10 @@ import { IncidentsModule } from '../incidents/incidents.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SitesModule } from '../sites/sites.module';
 import { UsersModule } from '../users/users.module';
-import { ChecklistSchema, ChecklistTemplate, Inspection, InspectionSchema } from './inspection.schema';
+import {
+  ChecklistSchema, ChecklistTemplate, Inspection, InspectionSchedule, InspectionScheduleSchema, InspectionSchema,
+} from './inspection.schema';
+import { StorageService } from '../storage/storage.service';
 import { InspectionsController } from './inspections.controller';
 import { InspectionsService } from './inspections.service';
 
@@ -17,9 +20,10 @@ import { InspectionsService } from './inspections.service';
     MongooseModule.forFeature([
       { name: ChecklistTemplate.name, schema: ChecklistSchema },
       { name: Inspection.name, schema: InspectionSchema },
+      { name: InspectionSchedule.name, schema: InspectionScheduleSchema },
     ]),
   ],
   controllers: [InspectionsController],
-  providers: [InspectionsService],
+  providers: [InspectionsService, StorageService],
 })
 export class InspectionsModule {}
