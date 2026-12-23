@@ -16,6 +16,7 @@ const same = (a: any, b: any) => {
 };
 
 function matchValue(value: any, cond: any): boolean {
+  if (Array.isArray(value) && (typeof cond !== 'object' || cond instanceof Types.ObjectId)) return value.some((v) => same(v, cond));
   if (cond instanceof RegExp) return typeof value === 'string' && cond.test(value);
   if (cond && typeof cond === 'object' && !(cond instanceof Types.ObjectId) && !(cond instanceof Date)) {
     return Object.entries(cond).every(([op, arg]: [string, any]) => {
@@ -100,12 +101,12 @@ export class FakeModel<T extends Record<string, any>> {
 
   countDocuments(q: Query = {}) { return new FakeQuery(() => this.docs.filter((d) => matches(d, q)).length); }
 
-  /** Seulement { $inc } avec upsert — suffisant pour les compteurs. */
-  findOneAndUpdate(q: Query, update: { $inc?: Record<string, number> }, opts: { upsert?: boolean } = {}) {
+  /** $inc, $set et $setOnInsert avec upsert — suffisant pour les compteurs et les codes. */
+  findOneAndUpdate(q: Query, update: { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown> }, opts: { upsert?: boolean; new?: boolean } = {}) {
     return new FakeQuery(() => {
       let doc = this.docs.find((d) => matches(d, q));
       if (!doc && opts.upsert) {
-        doc = this.hydrate({ ...q } as Partial<T>);
+        doc = this.hydrate({ ...q, ...(update.$setOnInsert ?? {}) } as unknown as Partial<T>);
         this.docs.push(doc);
       }
       if (doc && update.$inc) for (const [k, v] of Object.entries(update.$inc)) doc[k] = (doc[k] ?? 0) + v;
@@ -119,6 +120,22 @@ export class FakeModel<T extends Record<string, any>> {
       const doc = this.docs.find((d) => matches(d, q));
       if (doc && update.$set) Object.assign(doc, update.$set);
       return { matchedCount: doc ? 1 : 0, modifiedCount: doc ? 1 : 0 };
+    });
+  }
+
+  deleteOne(q: Query) {
+    return new FakeQuery(() => {
+      const i = this.docs.findIndex((d) => matches(d, q));
+      if (i >= 0) this.docs.splice(i, 1);
+      return { deletedCount: i >= 0 ? 1 : 0 };
+    });
+  }
+
+  deleteMany(q: Query) {
+    return new FakeQuery(() => {
+      const before = this.docs.length;
+      this.docs = this.docs.filter((d) => !matches(d, q));
+      return { deletedCount: before - this.docs.length };
     });
   }
 

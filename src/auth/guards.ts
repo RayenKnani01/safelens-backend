@@ -3,8 +3,9 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC, ROLES } from '../common/decorators';
 import { Role } from '../common/role.enum';
-import { userSiteIds } from '../users/user.schema';
+import { isUsable, userSiteIds } from '../users/user.schema';
 import { UsersService } from '../users/users.service';
+import { SessionsService } from './sessions.service';
 
 /** Global : toute route exige un JWT valide, sauf @Public(). */
 @Injectable()
@@ -13,6 +14,7 @@ export class JwtAuthGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly jwt: JwtService,
     private readonly users: UsersService,
+    private readonly sessions: SessionsService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -23,17 +25,18 @@ export class JwtAuthGuard implements CanActivate {
     const [scheme, token] = (req.headers.authorization ?? '').split(' ');
     if (scheme?.toLowerCase() !== 'bearer' || !token) throw this.denied();
 
-    let payload: { sub: string };
+    let payload: { sub: string; sid?: string };
     try {
       payload = await this.jwt.verifyAsync(token);
     } catch {
       throw this.denied();
     }
-    // Relit l'utilisateur : un compte désactivé ou un rôle modifié s'applique immédiatement.
-    const user = await this.users.findById(payload.sub);
-    if (!user || !user.isActive) throw this.denied();
+    // Relit le compte et la session : un compte désactivé, un rôle modifié ou une déconnexion à distance s'applique immédiatement.
+    const [user, session] = await Promise.all([this.users.findById(payload.sub), this.sessions.find(payload.sid, payload.sub)]);
+    if (!user || !session || !isUsable(user)) throw this.denied();
     req.user = { id: String(user._id), role: user.role, siteIds: userSiteIds(user) };
     req.userDoc = user;
+    req.sid = payload.sid;
     return true;
   }
 

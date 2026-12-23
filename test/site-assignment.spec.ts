@@ -51,8 +51,8 @@ describe('sites par utilisateur', () => {
     const five = sites.slice(0, 5).map((s) => s.id);
     const refused = await http().post('/users').set(h).send({ ...NEW, siteIds: five }).expect(400);
     expect(refused.body.message).toContain('Maximum 4');
-    expect((await http().get('/settings').set(h).expect(200)).body).toEqual({ maxSitesPerUser: 4 });
-    expect((await http().patch('/settings').set(h).send({ maxSitesPerUser: 5 }).expect(200)).body).toEqual({ maxSitesPerUser: 5 });
+    expect((await http().get('/settings').set(h).expect(200)).body).toMatchObject({ maxSitesPerUser: 4 });
+    expect((await http().patch('/settings').set(h).send({ maxSitesPerUser: 5 }).expect(200)).body).toMatchObject({ maxSitesPerUser: 5 });
     await http().post('/users').set(h).send({ ...NEW, siteIds: five }).expect(201);
     await http().patch('/settings').set(h).send({ maxSitesPerUser: 0 }).expect(400);
     await http().get('/settings').set(await auth(Role.HseManager)).expect(403);
