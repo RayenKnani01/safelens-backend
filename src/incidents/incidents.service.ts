@@ -163,6 +163,7 @@ export class IncidentsService {
     if (q.severity) filter.severity = q.severity;
     if (q.type) filter.type = q.type;
     if (q.siteId) filter.siteId = new Types.ObjectId(q.siteId);
+    else if (q.mySites) filter.siteId = { $in: (user.siteIds ?? []).map((id) => new Types.ObjectId(id)) };
     if (q.from || q.to) {
       filter.occurredAt = {};
       if (q.from) filter.occurredAt.$gte = new Date(q.from);

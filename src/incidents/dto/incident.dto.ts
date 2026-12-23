@@ -111,6 +111,10 @@ export class ListIncidentsQuery {
   @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean()
   mine?: boolean;
 
+  /** true = seulement les sites où je travaille. */
+  @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean()
+  mySites?: boolean;
+
   @IsOptional() @Type(() => Number) @IsInt() @Min(1)
   page?: number = 1;
 

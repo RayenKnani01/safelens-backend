@@ -1,6 +1,9 @@
 import { Site } from '../src/sites/site.schema';
 import { SitesController } from '../src/sites/sites.controller';
 import { SitesService } from '../src/sites/sites.service';
+import { AppSettings } from '../src/settings/app-settings.schema';
+import { SettingsController } from '../src/settings/settings.controller';
+import { SettingsService } from '../src/settings/settings.service';
 import { INestApplication } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
@@ -121,7 +124,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const transcriber = new FakeTranscriber();
   const ai = new FakeAi();
   const models = {
-    users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null } as Partial<User>),
+    users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null, siteIds: [] } as Partial<User>),
+    settings: new FakeModel<AppSettings>(),
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
@@ -141,7 +145,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController],
+    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
@@ -156,6 +160,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(Counter.name), useValue: models.counters },
       { provide: getModelToken(Site.name), useValue: models.sites },
       SitesService,
+      SettingsService,
+      { provide: getModelToken(AppSettings.name), useValue: models.settings },
       ActionsService,
       IncidentPdfService,
       StatsService,

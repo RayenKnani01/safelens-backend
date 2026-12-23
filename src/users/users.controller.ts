@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../common/decorators';
 import { Role } from '../common/role.enum';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
-import { toUserResponse } from './user.schema';
+import { toUserResponse, userSiteIds } from './user.schema';
 import { UsersService } from './users.service';
 
 @ApiTags('users')
@@ -26,7 +26,7 @@ export class UsersController {
     const roles = [Role.Inspector, Role.Supervisor, Role.HseManager];
     return (await this.users.list())
       .filter((u) => u.isActive !== false && roles.includes(u.role))
-      .map((u) => ({ id: String(u._id), fullName: u.fullName, role: u.role }));
+      .map((u) => ({ id: String(u._id), fullName: u.fullName, role: u.role, siteIds: userSiteIds(u) }));
   }
 
   @Post()

@@ -19,6 +19,10 @@ export class User {
   @Prop({ type: Types.ObjectId, ref: 'Site', default: null })
   siteId: Types.ObjectId | null;
 
+  /** Sites où l'employé travaille (vide = aucun choix fait). `siteId` reste le premier, pour les anciens comptes. */
+  @Prop({ type: [{ type: Types.ObjectId, ref: 'Site' }], default: [] })
+  siteIds: Types.ObjectId[];
+
   @Prop({ default: 'fr', enum: ['fr', 'ar', 'en'] })
   language: string;
 
@@ -36,8 +40,15 @@ export interface UserResponse {
   email: string;
   role: Role;
   siteId: string | null;
+  siteIds: string[];
   language: string;
   isActive: boolean;
+}
+
+/** Sites d'un utilisateur ; un compte créé avant cette fonction n'a que `siteId`. */
+export function userSiteIds(u: Pick<User, 'siteId' | 'siteIds'>): string[] {
+  if (u.siteIds?.length) return u.siteIds.map(String);
+  return u.siteId ? [String(u.siteId)] : [];
 }
 
 export function toUserResponse(u: UserDocument): UserResponse {
@@ -47,6 +58,7 @@ export function toUserResponse(u: UserDocument): UserResponse {
     email: u.email,
     role: u.role,
     siteId: u.siteId ? String(u.siteId) : null,
+    siteIds: userSiteIds(u),
     language: u.language,
     isActive: u.isActive,
   };

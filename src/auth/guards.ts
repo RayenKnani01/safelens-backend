@@ -3,6 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC, ROLES } from '../common/decorators';
 import { Role } from '../common/role.enum';
+import { userSiteIds } from '../users/user.schema';
 import { UsersService } from '../users/users.service';
 
 /** Global : toute route exige un JWT valide, sauf @Public(). */
@@ -31,7 +32,7 @@ export class JwtAuthGuard implements CanActivate {
     // Relit l'utilisateur : un compte désactivé ou un rôle modifié s'applique immédiatement.
     const user = await this.users.findById(payload.sub);
     if (!user || !user.isActive) throw this.denied();
-    req.user = { id: String(user._id), role: user.role };
+    req.user = { id: String(user._id), role: user.role, siteIds: userSiteIds(user) };
     req.userDoc = user;
     return true;
   }
