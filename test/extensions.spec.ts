@@ -6,6 +6,7 @@ import { UsersService } from '../src/users/users.service';
 import { createTestApp } from './test-app';
 
 const PASSWORD = 'Secret@123';
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(500, 7)]);
 const M4A = Buffer.concat([Buffer.from([0, 0, 0, 0x20]), Buffer.from('ftypM4A '), Buffer.alloc(300, 1)]);
 const tomorrow = () => new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -53,12 +54,23 @@ describe('Sprint 8: inspections, handovers, assistant, audit log', () => {
       await http().post(`/inspections/${insp.id}/complete`).set(as('inspector')).send({ answers }).expect(400); // commentaire manquant
       await http().post(`/inspections/${insp.id}/complete`).set(as('inspector')).send({ answers: answers.slice(1) }).expect(400); // point oublié
       answers[0].comment = 'Deux sous-traitants sans casque au parc à tubes';
+      await http().post(`/inspections/${insp.id}/complete`).set(as('inspector')).send({ answers }).expect(400); // photo manquante
+      await http().post(`/inspections/${insp.id}/photos`).set(as('inspector')).field('itemKey', answers[0].key)
+        .attach('file', Buffer.from('pas une image'), 'x.jpg').expect(400);
+      await http().post(`/inspections/${insp.id}/photos`).set(as('supervisor')).field('itemKey', answers[0].key).attach('file', JPEG, 'x.jpg').expect(403);
+      const photo = (await http().post(`/inspections/${insp.id}/photos`).set(as('inspector')).field('itemKey', answers[0].key)
+        .attach('file', JPEG, 'ecart.jpg').expect(201)).body;
+      expect(photo.url).toContain(`/inspections/${insp.id}/photos/`);
       const done = (await http().post(`/inspections/${insp.id}/complete`).set(as('inspector')).send({ answers, note: 'RAS ailleurs' }).expect(200)).body;
       expect(done).toMatchObject({ status: 'done', score: 80, nonConformities: 1 });
       expect(done.incidentIds).toHaveLength(1);
 
       const incident = (await http().get(`/incidents/${done.incidentIds[0]}`).set(as('supervisor')).expect(200)).body;
       expect(incident).toMatchObject({ status: 'submitted', type: 'ppe', severity: 'medium' });
+      expect(incident.media).toHaveLength(1); // la photo de l'écart suit dans l'incident
+      expect(incident.media[0].kind).toBe('photo');
+      await http().get(incident.media[0].url).set(as('supervisor')).expect(200);
+      await http().get(photo.url).set(as('supervisor')).expect(200);
       expect(incident.title).toContain('casque');
       expect((await http().get('/notifications').set(as('supervisor'))).body.items.map((n: any) => n.kind)).toEqual(
         expect.arrayContaining(['inspection_done', 'incident_submitted']),
