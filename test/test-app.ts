@@ -57,6 +57,10 @@ import { HandoversService } from '../src/handovers/handovers.service';
 import { ChecklistTemplate, Inspection, InspectionSchedule } from '../src/inspections/inspection.schema';
 import { InspectionsController } from '../src/inspections/inspections.controller';
 import { InspectionsService } from '../src/inspections/inspections.service';
+import { Permit } from '../src/permits/permit.schema';
+import { PermitPdfService } from '../src/permits/permit-pdf.service';
+import { PermitsController } from '../src/permits/permits.controller';
+import { PermitsService } from '../src/permits/permits.service';
 import { AccountsController } from '../src/auth/accounts.controller';
 import { AccountsService } from '../src/auth/accounts.service';
 import { AuthCode } from '../src/auth/auth-code.schema';
@@ -175,6 +179,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     }) as unknown as Partial<Inspection>),
     schedules: new FakeModel<InspectionSchedule>({ active: true, lastDueDate: null, weekday: 1, dayOfMonth: 1 } as Partial<InspectionSchedule>),
     handovers: new FakeModel<Handover>(() => ({ acknowledgedBy: [], inProgress: [], risks: [], toDo: [], transcript: '', summary: '', error: '' }) as unknown as Partial<Handover>),
+    permits: new FakeModel<Permit>(() => ({ supervisorId: null, hseId: null, startedAt: null, suspendedAt: null, closedAt: null, remindedAt: null }) as unknown as Partial<Permit>),
     reports: new FakeModel<MonthlyReport>(),
     audit: new FakeModel<AuditEntry>(),
   };
@@ -183,7 +188,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
@@ -218,6 +223,9 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(Notification.name), useValue: models.notifications },
       InspectionsService,
       HandoversService,
+      PermitsService,
+      PermitPdfService,
+      { provide: getModelToken(Permit.name), useValue: models.permits },
       AssistantService,
       AuditService,
       { provide: getModelToken(ChecklistTemplate.name), useValue: models.checklists },
