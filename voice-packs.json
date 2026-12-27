@@ -1,0 +1,24 @@
+[
+  {
+    "id": "fr-en",
+    "languages": ["fr", "en"],
+    "model": "NVIDIA FastConformer CTC multilingue 20k (int8, sherpa-onnx)",
+    "license": "CC-BY-4.0",
+    "archive": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-fast-conformer-ctc-be-de-en-es-fr-hr-it-pl-ru-uk-20k-int8.tar.bz2",
+    "files": [
+      { "name": "model.int8.onnx", "size": 132445134, "sha256": "e3ea888bcc90cafdeeedeea26f6e8ca2186d8af7939236e0eb246206f5098c00" },
+      { "name": "tokens.txt", "size": 24057, "sha256": "bc7068b51c00a995dd9562385768b45a9f8ca41fffa5cb11137bdbcc04e7f6f0" }
+    ]
+  },
+  {
+    "id": "ar",
+    "languages": ["ar"],
+    "model": "NVIDIA FastConformer hybride arabe PCD 1.0 (int8, sherpa-onnx)",
+    "license": "CC-BY-4.0",
+    "base": "https://huggingface.co/krut42/voice-fastconformer-ar-ctc-int8/resolve/69e9fd30fc9dc81f9c632f82bdd993984e2e3084",
+    "files": [
+      { "name": "model.int8.onnx", "size": 173888072, "sha256": "714fc79628cff1916194337117579167b32385dcaf70d4b525805f4fdf07913f" },
+      { "name": "tokens.txt", "size": 12858, "sha256": "9b938381a19a69bb279cdcfc299419f25a049ea1de192e0d10317274a0f20074" }
+    ]
+  }
+]

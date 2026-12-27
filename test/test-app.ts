@@ -1,3 +1,4 @@
+import { OfflineModule } from '../src/offline/offline.module';
 import { Site } from '../src/sites/site.schema';
 import { SitesController } from '../src/sites/sites.controller';
 import { SitesService } from '../src/sites/sites.service';
@@ -200,6 +201,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
+      OfflineModule,
     ],
     controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
     providers: [

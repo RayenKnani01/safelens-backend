@@ -10,6 +10,8 @@ export default () => {
     jwtSecret: env.JWT_SECRET ?? 'change-me',
     jwtExpiresMinutes: parseInt(env.JWT_EXPIRES_MINUTES ?? '720', 10),
     storageDir: env.STORAGE_DIR ?? 'uploads',
+    /** Modèles de parole pour les téléphones (npm run voice:get). */
+    voiceDir: env.VOICE_DIR ?? 'voice-models',
     aiServiceUrl: env.AI_SERVICE_URL ?? '',
     /** Adresse du site web, pour les liens dans les e-mails. */
     webUrl: (env.WEB_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),

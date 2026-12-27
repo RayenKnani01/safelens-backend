@@ -71,6 +71,17 @@ References: `INC-<year>-0001`, one counter per year. `npm run seed` also adds 8 
 Files go to `STORAGE_DIR` (default `uploads/`). Voice notes are sent to the Python AI service (`AI_SERVICE_URL`, Whisper);
 each audio item has `transcript.status`: `pending → done | failed`, or `unavailable` when no AI service is set.
 
+## Offline phones
+`npm run voice:get` downloads the two speech models once (about 300 MB, checked by SHA-256) into `voice-models/`
+(`VOICE_DIR` to change it). Phones take them over Wi-Fi from Profile → Offline mode, then understand a voice note with no network.
+
+| Endpoint | |
+|---|---|
+| `GET /offline/voice` | models complete on this server, with sizes and hashes |
+| `GET /offline/voice/:pack/:file` | one file; `Range` resumes a broken download |
+
+Models: NVIDIA FastConformer (CC-BY 4.0), converted for sherpa-onnx. Sources are in `voice-packs.json`.
+
 ## Permits to work
 | Endpoint | Who | What |
 |---|---|---|
