@@ -61,6 +61,10 @@ import { Permit } from '../src/permits/permit.schema';
 import { PermitPdfService } from '../src/permits/permit-pdf.service';
 import { PermitsController } from '../src/permits/permits.controller';
 import { PermitsService } from '../src/permits/permits.service';
+import { PpeExportService } from '../src/ppe/ppe-export.service';
+import { PpeController } from '../src/ppe/ppe.controller';
+import { PpeIssue, PpeStock, PpeUnit } from '../src/ppe/ppe.schema';
+import { PpeService } from '../src/ppe/ppe.service';
 import { AccountsController } from '../src/auth/accounts.controller';
 import { AccountsService } from '../src/auth/accounts.service';
 import { AuthCode } from '../src/auth/auth-code.schema';
@@ -180,6 +184,12 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     schedules: new FakeModel<InspectionSchedule>({ active: true, lastDueDate: null, weekday: 1, dayOfMonth: 1 } as Partial<InspectionSchedule>),
     handovers: new FakeModel<Handover>(() => ({ acknowledgedBy: [], inProgress: [], risks: [], toDo: [], transcript: '', summary: '', error: '' }) as unknown as Partial<Handover>),
     permits: new FakeModel<Permit>(() => ({ supervisorId: null, hseId: null, startedAt: null, suspendedAt: null, closedAt: null, remindedAt: null }) as unknown as Partial<Permit>),
+    ppeStock: new FakeModel<PpeStock>(() => ({ quantity: 0, min: 0, size: '', moves: [] }) as unknown as Partial<PpeStock>),
+    ppeUnits: new FakeModel<PpeUnit>(() => ({ out: false, issueId: null, reminded: 0, checks: [] }) as unknown as Partial<PpeUnit>),
+    ppeIssues: new FakeModel<PpeIssue>(() => ({
+      size: '', quantity: 1, reason: 'new', note: '', holderId: null, unitId: null, serial: '', requestedAt: null, givenAt: null, givenBy: null, receivedAt: null,
+      replaceAt: null, endedAt: null, endComment: '', replacesId: null, remindedAt: null, clientUuid: null,
+    }) as unknown as Partial<PpeIssue>),
     reports: new FakeModel<MonthlyReport>(),
     audit: new FakeModel<AuditEntry>(),
   };
@@ -188,7 +198,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
@@ -226,6 +236,11 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       PermitsService,
       PermitPdfService,
       { provide: getModelToken(Permit.name), useValue: models.permits },
+      PpeService,
+      PpeExportService,
+      { provide: getModelToken(PpeStock.name), useValue: models.ppeStock },
+      { provide: getModelToken(PpeUnit.name), useValue: models.ppeUnits },
+      { provide: getModelToken(PpeIssue.name), useValue: models.ppeIssues },
       AssistantService,
       AuditService,
       { provide: getModelToken(ChecklistTemplate.name), useValue: models.checklists },

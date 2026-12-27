@@ -11,6 +11,7 @@ import { InspectionsModule } from './inspections/inspections.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { IncidentsModule } from './incidents/incidents.module';
 import { PermitsModule } from './permits/permits.module';
+import { PpeModule } from './ppe/ppe.module';
 import { SettingsModule } from './settings/settings.module';
 import { SitesModule } from './sites/sites.module';
 import { UsersModule } from './users/users.module';
@@ -31,6 +32,7 @@ import { UsersModule } from './users/users.module';
     InspectionsModule,
     HandoversModule,
     PermitsModule,
+    PpeModule,
     AssistantModule,
     AuditModule,
   ],

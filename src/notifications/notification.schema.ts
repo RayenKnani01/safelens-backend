@@ -29,6 +29,13 @@ export enum NotificationKind {
   PermitExpired = 'permit_expired',
   PermitToClose = 'permit_to_close',
   PermitClosed = 'permit_closed',
+  PpeRequested = 'ppe_requested',
+  PpeGiven = 'ppe_given',
+  PpeRefused = 'ppe_refused',
+  PpeLowStock = 'ppe_low_stock',
+  PpeRenewal = 'ppe_renewal',
+  PpeCheckDue = 'ppe_check_due',
+  PpeUnsafe = 'ppe_unsafe',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */
