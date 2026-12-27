@@ -52,10 +52,10 @@ describe('Emergencies', () => {
 
   it('warns the whole site with the position, and calls the roll', async () => {
     const e = await sos();
-    expect(e).toMatchObject({ siteName: site.name, drill: false, active: true, position: { lat: site.lat, lng: site.lng, accuracy: 12 }, counts: { help: 1, waiting: 2, total: 3 }, mine: 'help' });
+    expect(e).toMatchObject({ siteName: site.name, type: 'sos', drill: false, active: true, position: { lat: site.lat, lng: site.lng, accuracy: 12 }, counts: { help: 1, waiting: 2, total: 3 }, mine: 'help' });
     expect(e.reference).toMatch(/^URG-\d{4}-0001$/);
     expect(e.people[0].user.fullName).toBe('sami'); // qui a besoin d'aide est en tête
-    for (const who of ['amira', 'karim', 'hse']) expect((await inbox(who))[0]).toMatchObject({ kind: 'emergency_started', title: `SOS à ${site.name} : sami a besoin d’aide`, targetId: e.id });
+    for (const who of ['amira', 'karim', 'hse']) expect((await inbox(who))[0]).toMatchObject({ kind: 'emergency_started', title: `SOS · ${site.name} : sami a besoin d’aide`, targetId: e.id });
     for (const who of ['sami', 'loin', 'direction']) expect(await inbox(who)).toEqual([]);
 
     await post('amira', `/${e.id}/answer`, { status: 'safe', note: 'au portail' }).expect(200);
@@ -154,7 +154,7 @@ describe('Emergencies', () => {
     const d = (await post('karim', `/${e.id}/close`, { outcome: 'resolved', comment: 'Sami évacué, karim présent' }).expect(200)).body;
     expect(d).toMatchObject({ active: false, outcome: 'resolved', closedBy: { fullName: 'karim' }, position: { lat: site.lat } });
     expect(d.people.every((p: any) => p.position === null)).toBe(true);
-    expect((await inbox('sami'))[0]).toMatchObject({ kind: 'emergency_ended', title: `Urgence terminée à ${site.name}` });
+    expect((await inbox('sami'))[0]).toMatchObject({ kind: 'emergency_ended', title: `Urgence terminée · ${site.name}` });
     await post('amira', `/${e.id}/answer`, { status: 'help' }).expect(409);
     expect((await http().get('/emergencies/active').set(as('sami'))).body).toEqual([]);
     expect((await http().get('/emergencies').set(as('sami'))).body).toHaveLength(1);
@@ -171,8 +171,8 @@ describe('Emergencies', () => {
     await post('sami', '', { type: 'evacuation', siteId: String(site._id), drill: true }).expect(403);
     await post('sami', '', { type: 'sos', siteId: String(site._id), drill: true }).expect(403);
     const d = (await post('karim', '', { type: 'evacuation', siteId: String(site._id), drill: true }).expect(201)).body;
-    expect(d.counts).toMatchObject({ waiting: 3, help: 0 });
-    expect((await inbox('sami'))[0]).toMatchObject({ kind: 'emergency_drill', title: `EXERCICE à ${site.name} : répondez à l’appel` });
+    expect(d).toMatchObject({ type: 'evacuation', counts: { waiting: 3, help: 0 } });
+    expect((await inbox('sami'))[0]).toMatchObject({ kind: 'emergency_drill', title: `EXERCICE · ${site.name} : répondez à l’appel` });
     await post('hse', '', { type: 'evacuation', siteId: String(site._id), drill: true }).expect(409);
     const real = await sos('amira', { kind: 'gas' });
     expect(real.id).not.toBe(d.id);
@@ -186,7 +186,7 @@ describe('Emergencies', () => {
     await post('amira', `/${e.id}/details`, { kind: 'fire' }).expect(403);
     const d = (await post('sami', `/${e.id}/details`, { kind: 'fire', message: 'bac 3' }).expect(200)).body;
     expect(d).toMatchObject({ kind: 'fire', message: 'bac 3' });
-    expect((await inbox('amira'))[0].title).toBe(`URGENCE à ${site.name} : feu`);
+    expect((await inbox('amira'))[0].title).toBe(`URGENCE · ${site.name} : feu`);
     const m = (await post('sami', `/${e.id}/position`, { lat: 31.5, lng: 9.5, accuracy: 5 }).expect(200)).body;
     expect(m.position).toMatchObject({ lat: 31.5, lng: 9.5, accuracy: 5 });
     await post('sami', `/${e.id}/position`, {}).expect(400);

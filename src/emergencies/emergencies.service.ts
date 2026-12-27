@@ -40,7 +40,8 @@ export interface PersonView {
 }
 export interface EmergencyResponse {
   id: string; reference: string; siteId: string; siteName: string | null; assemblyPoint: string; emergencyPhone: string;
-  drill: boolean; kind: EmergencyKind; message: string; active: boolean;
+  /** Quelqu'un a appelé à l'aide, ou un responsable fait évacuer. */
+  type: 'sos' | 'evacuation'; drill: boolean; kind: EmergencyKind; message: string; active: boolean;
   startedBy: UserRef | null; startedAt: Date; position: Position | null;
   counts: Record<P, number> & { total: number };
   /** Ma réponse ; null si je ne suis pas dans l'appel. */
@@ -165,7 +166,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     const everyone = [...doc.people.map((p) => p.userId), ...(await this.watchers(doc.siteId))];
     await this.notifications.notify(everyone, {
       kind: doc.drill ? NotificationKind.EmergencyDrill : NotificationKind.EmergencyStarted, targetId: doc._id,
-      title: doc.drill ? `EXERCICE à ${where} : répondez à l’appel` : sos ? `SOS à ${where} : ${by} a besoin d’aide` : `URGENCE à ${where} : évacuez`,
+      title: doc.drill ? `EXERCICE · ${where} : répondez à l’appel` : sos ? `SOS · ${where} : ${by} a besoin d’aide` : `URGENCE · ${where} : évacuez`,
       body: [doc.kind === EmergencyKind.Unknown ? '' : KIND_TEXT[doc.kind], doc.message, 'Dites si vous êtes en sécurité.'].filter(Boolean).join(' · '),
     }, exceptUserId);
   }
@@ -245,7 +246,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     if (changed) {
       await this.notifications.notify([...doc.people.filter((p) => p.status !== P.Away).map((p) => p.userId), ...(await this.watchers(doc.siteId))], {
         kind: doc.drill ? NotificationKind.EmergencyDrill : NotificationKind.EmergencyStarted, targetId: doc._id,
-        title: `${doc.drill ? 'EXERCICE' : 'URGENCE'} à ${this.sites.name(String(doc.siteId)) ?? 'votre site'} : ${KIND_TEXT[doc.kind].toLowerCase()}`, body: doc.message,
+        title: `${doc.drill ? 'EXERCICE' : 'URGENCE'} · ${this.sites.name(String(doc.siteId)) ?? 'votre site'} : ${KIND_TEXT[doc.kind].toLowerCase()}`, body: doc.message,
       }, user.id);
     }
     return this.detail(doc, user);
@@ -312,7 +313,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     });
     await this.notifications.notify([...doc.people.map((p) => p.userId), ...(await this.watchers(doc.siteId))], {
       kind: NotificationKind.EmergencyEnded, targetId: doc._id,
-      title: `${doc.drill ? 'Exercice terminé' : outcome === 'false_alarm' ? 'Fausse alerte' : 'Urgence terminée'} à ${this.sites.name(String(doc.siteId)) ?? 'votre site'}`,
+      title: `${doc.drill ? 'Exercice terminé' : outcome === 'false_alarm' ? 'Fausse alerte' : 'Urgence terminée'} · ${this.sites.name(String(doc.siteId)) ?? 'votre site'}`,
       body: comment,
     }, user?.id);
     return doc;
@@ -398,7 +399,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     const answered = d.people.length > 0 && d.people.every((p) => p.status !== P.Waiting && p.at);
     return {
       id: String(d._id), reference: d.reference, siteId: String(d.siteId), siteName: this.sites.name(String(d.siteId)), ...site,
-      drill: d.drill, kind: d.kind, message: d.message, active: d.active,
+      type: d.events[0]?.event === 'sos' ? 'sos' : 'evacuation', drill: d.drill, kind: d.kind, message: d.message, active: d.active,
       startedBy: userRef(names, d.startedBy), startedAt: d.startedAt, position: plain(d.position),
       counts: { waiting: count(P.Waiting), safe: count(P.Safe), help: count(P.Help), away: count(P.Away), total: d.people.length },
       mine: d.people.find((p) => String(p.userId) === user.id)?.status ?? null, reminders: d.reminders,
