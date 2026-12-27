@@ -7,6 +7,7 @@ import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Counter } from '../common/counter.schema';
 import { AuthUser } from '../common/decorators';
 import { Role } from '../common/role.enum';
+import { decidesOn } from '../common/site-scope';
 import { IncidentStatus, SEE_ALL_ROLES, Severity } from '../incidents/incident.enums';
 import { Incident } from '../incidents/incident.schema';
 import { MEDIA_RULES, MediaKind, sniffImage } from '../incidents/media/media.types';
@@ -24,7 +25,6 @@ import { Permit, PermitCheck, PermitDocument, PermitStatus as S } from './permit
 
 /** Rôles qui peuvent demander un permis et diriger des travaux. */
 export const WORK_ROLES = [Role.Inspector, Role.Supervisor, Role.HseManager];
-const SUPERVISING = [Role.Supervisor, Role.HseManager];
 /** Le permis occupe (ou va occuper) la zone. */
 const LIVE = [S.Requested, S.HseReview, S.Approved, S.Active, S.Suspended];
 const TERMINAL = [S.Closed, S.Rejected, S.Cancelled];
@@ -148,7 +148,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
       events: [{ event: 'requested', at: now, by: new Types.ObjectId(user.id), comment: '' }],
       clientUuid: dto.clientUuid ?? null,
     });
-    await this.notifySupervisors(doc, {
+    await this.notifications.notifySite(doc.siteId, {
       kind: NotificationKind.PermitToApprove, title: `Permis à valider : ${doc.title}`, body: this.where(doc), targetId: doc._id,
     }, user.id);
     return this.detail(doc, user);
@@ -249,7 +249,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
         kind: NotificationKind.PermitSuspended, title: `${stop ? 'Travail arrêté' : 'Gaz hors limites'} : ${doc.title}`, body: problems.join(' ; '), targetId: doc._id,
       };
       await this.notifyParties(doc, n, user.id);
-      await this.notifySupervisors(doc, n, user.id);
+      await this.notifications.notifySite(doc.siteId, n, user.id);
       await this.notifications.notifyRoles([Role.HseManager], n, user.id);
     }
     return this.detail(doc, user);
@@ -268,7 +268,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     doc.startedAt = now;
     this.event(doc, 'started', user.id, dto.comment);
     await this.save(doc);
-    await this.notifySupervisors(doc, { kind: NotificationKind.PermitApproved, title: `Travail commencé : ${doc.title}`, body: this.where(doc), targetId: doc._id }, user.id);
+    await this.notifications.notifySite(doc.siteId, { kind: NotificationKind.PermitApproved, title: `Travail commencé : ${doc.title}`, body: this.where(doc), targetId: doc._id }, user.id);
     return this.detail(doc, user);
   }
 
@@ -280,7 +280,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.save(doc);
     const n = { kind: NotificationKind.PermitSuspended, title: `Travail arrêté : ${doc.title}`, body: reason, targetId: doc._id };
     await this.notifyParties(doc, n, user.id);
-    await this.notifySupervisors(doc, n, user.id);
+    await this.notifications.notifySite(doc.siteId, n, user.id);
     return this.detail(doc, user);
   }
 
@@ -306,7 +306,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     doc.status = S.HandedBack;
     this.event(doc, 'handed_back', user.id, dto.comment);
     await this.save(doc);
-    await this.notifySupervisors(doc, { kind: NotificationKind.PermitToClose, title: `Zone à vérifier : ${doc.title}`, body: this.where(doc), targetId: doc._id }, user.id);
+    await this.notifications.notifySite(doc.siteId, { kind: NotificationKind.PermitToClose, title: `Zone à vérifier : ${doc.title}`, body: this.where(doc), targetId: doc._id }, user.id);
     return this.detail(doc, user);
   }
 
@@ -385,7 +385,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
         body: started ? 'Mettez la zone en sécurité et rendez le permis.' : this.where(d),
       };
       await this.notifyParties(d, n);
-      if (started) await this.notifySupervisors(d, n);
+      if (started) await this.notifications.notifySite(d.siteId, n);
     }
     return { reminded, expired };
   }
@@ -400,9 +400,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     const s = doc.status;
     const holder = String(doc.holderId) === user.id;
     const party = this.isParty(doc, user);
-    // Un superviseur affecté à des sites ne décide que pour ces sites ; le responsable HSE, pour tous.
-    const here = user.role !== Role.Supervisor || !user.siteIds?.length || user.siteIds.includes(String(doc.siteId));
-    const boss = SUPERVISING.includes(user.role) && here;
+    const boss = decidesOn(user, doc.siteId);
     // Séparation des rôles : personne ne signe son propre permis, et les deux signatures viennent de deux personnes.
     const signs = !party && ((s === S.Requested && boss) || (s === S.HseReview && user.role === Role.HseManager && String(doc.supervisorId) !== user.id));
     const started = !!doc.startedAt;
@@ -477,13 +475,6 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private notifyParties(doc: PermitDocument, n: Omit<NotifyInput, 'targetId'>, except?: string) {
     return this.notifications.notify([doc.requesterId, doc.holderId], { ...n, targetId: doc._id }, except);
-  }
-
-  /** Superviseurs affectés au site ; tous, si aucun ne l'est. */
-  private async notifySupervisors(doc: PermitDocument, n: NotifyInput, except?: string) {
-    const all = (await this.users.list(Role.Supervisor)).filter((u) => u.isActive !== false);
-    const local = all.filter((u) => (u.siteIds ?? []).some((s) => String(s) === String(doc.siteId)));
-    await this.notifications.notify((local.length ? local : all).map((u) => u._id), n, except);
   }
 
   private async conflicts(doc: PermitDocument): Promise<PermitConflict[]> {

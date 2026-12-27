@@ -3,8 +3,10 @@
 import { Role } from '../src/common/role.enum';
 import { DEMO_PASSWORD, DEMO_USERS, seedDemoIncidents } from '../src/database/demo-data';
 import { seedDemoPermits } from '../src/database/demo-permits';
+import { seedDemoPpe } from '../src/database/demo-ppe';
 import { IncidentsService } from '../src/incidents/incidents.service';
 import { PermitsService } from '../src/permits/permits.service';
+import { PpeService } from '../src/ppe/ppe.service';
 import { UsersService } from '../src/users/users.service';
 import { createTestApp } from './test-app';
 
@@ -24,6 +26,7 @@ import { createTestApp } from './test-app';
   }
   const n = await seedDemoIncidents(users, app.get(IncidentsService));
   await seedDemoPermits(users, app.get(PermitsService));
+  await seedDemoPpe(users, app.get(PpeService));
   // Comme en vrai : fin de validité vérifiée chaque minute.
   setInterval(() => void app.get(PermitsService).sweep(), 60_000);
   const port = Number(process.env.PORT ?? 3000);

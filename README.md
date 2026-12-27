@@ -88,6 +88,11 @@ each audio item has `transcript.status`: `pending → done | failed`, or `unavai
 dangerous work). Rules and sources (HSG250, OSHA 1910.146 and 1915.11, NIOSH) are in `src/permits/permit.catalog.ts`; ETAP must replace them with its own procedure
 before real use. `npm run seed:permits` adds four permits of the day for a demo.
 
+**PPE stock** (`/ppe`): quantity per site and size, requests, hand-over with confirmation, returns, and one-by-one gear (harness, gas detector,
+breathing set) that cannot be handed over once its check is overdue. Stock and its history are written in one atomic update. The order list compares
+the last 90 days of hand-overs with what is left; missing-PPE reports (AI detections and text) are shown next to the stock. Life and check intervals
+come from public guidance (manufacturers, HSE INDG367 and HSG53, OSHA); ETAP must confirm them. `npm run seed:ppe` adds a demo stock.
+
 ## Structure
 ```
 src/

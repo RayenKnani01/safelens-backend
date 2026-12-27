@@ -108,7 +108,7 @@ export class FakeModel<T extends Record<string, any>> {
   countDocuments(q: Query = {}) { return new FakeQuery(() => this.docs.filter((d) => matches(d, q)).length); }
 
   /** $inc, $set et $setOnInsert avec upsert — suffisant pour les compteurs et les codes. */
-  findOneAndUpdate(q: Query, update: { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown> }, opts: { upsert?: boolean; new?: boolean } = {}) {
+  findOneAndUpdate(q: Query, update: { $inc?: Record<string, number>; $setOnInsert?: Record<string, unknown>; $push?: Record<string, { $each: unknown[]; $slice: number }> }, opts: { upsert?: boolean; new?: boolean } = {}) {
     return new FakeQuery(() => {
       let doc = this.docs.find((d) => matches(d, q));
       if (!doc && opts.upsert) {
@@ -117,6 +117,7 @@ export class FakeModel<T extends Record<string, any>> {
       }
       if (doc && update.$inc) for (const [k, v] of Object.entries(update.$inc)) doc[k] = (doc[k] ?? 0) + v;
       if (doc && (update as any).$set) Object.assign(doc, (update as any).$set);
+      if (doc && update.$push) for (const [k, v] of Object.entries(update.$push)) doc[k] = [...(doc[k] ?? []), ...v.$each].slice(v.$slice);
       return doc ?? null;
     });
   }

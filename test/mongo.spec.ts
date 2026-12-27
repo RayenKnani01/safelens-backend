@@ -241,4 +241,41 @@ run('real MongoDB', () => {
     expect((await on(sup, '/close', { accepted: true }).expect(200)).body).toMatchObject({ status: 'closed', checks: expect.arrayContaining([expect.objectContaining({ value: 'ok' })]) });
     await http().get(`/permits/${q.id}/pdf`).set(insp).expect(200);
   });
+
+  it('ppe: stock never goes below zero, one answer per request, history matches', async () => {
+    const http = () => request(app.getHttpServer());
+    const users = app.get(UsersService);
+    const token = async (email: string, role: Role) => {
+      const u = await users.create({ fullName: email, email, password: 'Permis@2026', role });
+      return { id: String(u._id), h: { Authorization: `Bearer ${(await http().post('/auth/login').send({ email, password: 'Permis@2026' })).body.accessToken}` } };
+    };
+    const insp = await token('epi-insp@test.tn', Role.Inspector), sup = await token('epi-sup@test.tn', Role.Supervisor);
+    await app.get(SitesService).seed();
+    const siteId = (await http().get('/sites').set(insp.h).expect(200)).body[0].id;
+    const post = (who: typeof insp, path: string, b: object) => http().post(`/ppe${path}`).set(who.h).send(b);
+
+    // Premières livraisons simultanées : un seul article, toutes les quantités comptées.
+    const lots = await Promise.all([1, 2, 3, 4].map((quantity) => post(sup, '/stock/receive', { siteId, item: 'gloves', size: '9', quantity })));
+    expect(lots.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    const { stock } = (await http().get('/ppe/overview').set(sup.h).expect(200)).body;
+    expect(stock.map((s: any) => s.quantity)).toEqual([10]);
+
+    // Douze remises d'un coup pour dix paires.
+    const give = await Promise.all(Array.from({ length: 12 }, () => post(sup, '/issues', { siteId, item: 'gloves', size: '9', holderName: 'Ali Trabelsi' })));
+    expect(give.map((r) => r.status).sort()).toEqual([...Array(10).fill(201), 400, 400]);
+    const d = (await http().get(`/ppe/stock/${stock[0].id}`).set(sup.h).expect(200)).body;
+    expect(d.quantity).toBe(0);
+    expect(d.history).toHaveLength(14);
+    expect(d.history.at(-1).after).toBe(d.history.at(-1).delta);
+
+    await post(sup, '/stock/receive', { siteId, item: 'gloves', size: '9', quantity: 5 }).expect(200);
+    const r = (await post(insp, '/requests', { siteId, item: 'gloves', size: '9', reason: 'new' }).expect(201)).body;
+    const both = await Promise.all([post(sup, '/issues', { requestId: r.id }), post(sup, `/requests/${r.id}/refuse`, { reason: 'Test' })]);
+    expect(both.map((x) => x.status).filter((x) => x < 300)).toHaveLength(1);
+
+    const u = (await post(sup, '/units', { siteId, item: 'harness', serial: 'HN-1', lastCheckAt: new Date().toISOString() }).expect(201)).body;
+    const two = await Promise.all(['Ali', 'Karim'].map((holderName) => post(sup, '/issues', { siteId, item: 'harness', unitId: u.id, holderName: `${holderName} T.` })));
+    expect(two.map((x) => x.status).sort()).toEqual([201, 409]);
+    expect((await post(sup, `/units/${u.id}/checks`, { ok: false, comment: 'Couture' }).expect(200)).body.state).toBe('out');
+  });
 });

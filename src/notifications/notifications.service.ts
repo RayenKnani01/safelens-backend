@@ -61,6 +61,13 @@ export class NotificationsService {
     await this.notify(ids, n, exceptUserId);
   }
 
+  /** Superviseurs affectés au site ; tous, si aucun ne l'est. */
+  async notifySite(siteId: unknown, n: NotifyInput, exceptUserId?: string) {
+    const all = (await this.users.list(Role.Supervisor)).filter((u) => u.isActive !== false);
+    const local = all.filter((u) => (u.siteIds ?? []).some((s) => String(s) === String(siteId)));
+    await this.notify((local.length ? local : all).map((u) => u._id), n, exceptUserId);
+  }
+
   async list(userId: string, limit = 50): Promise<{ items: NotificationResponse[]; unread: number }> {
     const uid = new Types.ObjectId(userId);
     const docs = await this.notifications.find({ userId: uid }).sort({ createdAt: -1 }).limit(limit).exec();
