@@ -21,6 +21,14 @@ export enum NotificationKind {
   HandoverPosted = 'handover_posted',
   MonthlyReport = 'monthly_report',
   AccountRequested = 'account_requested',
+  PermitToApprove = 'permit_to_approve',
+  PermitApproved = 'permit_approved',
+  PermitRejected = 'permit_rejected',
+  PermitSuspended = 'permit_suspended',
+  PermitExpiring = 'permit_expiring',
+  PermitExpired = 'permit_expired',
+  PermitToClose = 'permit_to_close',
+  PermitClosed = 'permit_closed',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */

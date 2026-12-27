@@ -36,7 +36,7 @@ Optional, against a real database. It is **wiped**, so its name must contain `te
 Rules: 6-digit codes, 10 minutes, 5 tries, used once, stored as a keyed hash. 5 wrong passwords lock the sign-in for 15 minutes;
 a trusted device has its own counter, so a stranger cannot lock the owner out. A token stops working as soon as its session is closed.
 E-mail goes through SMTP (`SMTP_USER`, `SMTP_PASS`): `npm run mail:setup` asks for them, checks them and fills `.env`.
-New account requests are mailed to the admins, or to the sending mailbox when no admin has a real address. Without it, codes are printed in the server window in
+New account requests are mailed to the admins, or to the sending mailbox when no admin has a real address. Without SMTP, codes are printed in the server window in
 development and the features are off in production. `OTP_EXEMPT_DOMAINS` skips the code for the demo addresses, which do not exist.
 Changing `JWT_SECRET` signs everyone out and makes authenticator apps unreadable: use a recovery code or `reset-totp`.
 Locked out of an account that cannot receive e-mail: `npm run reset-password -- admin@safelens.tn`.
@@ -71,6 +71,23 @@ References: `INC-<year>-0001`, one counter per year. `npm run seed` also adds 8 
 Files go to `STORAGE_DIR` (default `uploads/`). Voice notes are sent to the Python AI service (`AI_SERVICE_URL`, Whisper);
 each audio item has `transcript.status`: `pending → done | failed`, or `unavailable` when no AI service is set.
 
+## Permits to work
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /permits/types` | all | the 7 kinds of work, their precautions, gas limits |
+| `POST /permits` | inspector, supervisor, hse_manager | request, 12 h at most. Same `clientUuid` again returns the existing permit |
+| `GET /permits`, `/permits/:id` | requester, holder, people of the site; all for supervisor, HSE, admin, viewer | `state=open·done`, `status`, `type`, `siteId`, `scope=mine`. The detail adds `conflicts`, `openIncidents` and `can` |
+| `POST /permits/:id/approve · reject` | supervisor of the site, then HSE for hot work, confined space and electrical | never the requester or the holder; two signatures = two people |
+| `POST /permits/:id/gas-tests` | holder, supervisor, HSE | out of limits: the work is suspended at once and everyone is told |
+| `POST /permits/:id/start · hand-back` | holder | every precaution confirmed one by one |
+| `POST /permits/:id/suspend` | anyone who sees it, except viewer | stop-work authority |
+| `POST /permits/:id/resume · close` | supervisor of the site, HSE | `close {accepted: false, comment}` sends the holder back |
+| `GET /permits/:id/pdf` | all who see it | sheet to display on site, with a QR code to the live state |
+
+`requested → hse_review* → approved → active ⇄ suspended → handed_back → closed` · `rejected`, `cancelled`, `expired` (checked every minute; `*` only for the most
+dangerous work). Rules and sources (HSG250, OSHA 1910.146 and 1915.11, NIOSH) are in `src/permits/permit.catalog.ts`; ETAP must replace them with its own procedure
+before real use. `npm run seed:permits` adds four permits of the day for a demo.
+
 ## Structure
 ```
 src/
@@ -81,6 +98,7 @@ src/
   incidents/   schema, workflow rules, service, controller; media/ uploads
   storage/     file storage (disk; MinIO later)
   transcription/ client of the Whisper service
+  permits/     permit-to-work rules, workflow, PDF
   sites/       site schema
   database/    seed script + demo data
 test/          API tests (in-memory models, `test-app.ts`) + optional real-MongoDB test

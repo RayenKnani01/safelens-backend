@@ -10,6 +10,7 @@ import { HandoversModule } from './handovers/handovers.module';
 import { InspectionsModule } from './inspections/inspections.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { IncidentsModule } from './incidents/incidents.module';
+import { PermitsModule } from './permits/permits.module';
 import { SettingsModule } from './settings/settings.module';
 import { SitesModule } from './sites/sites.module';
 import { UsersModule } from './users/users.module';
@@ -29,6 +30,7 @@ import { UsersModule } from './users/users.module';
     NotificationsModule,
     InspectionsModule,
     HandoversModule,
+    PermitsModule,
     AssistantModule,
     AuditModule,
   ],

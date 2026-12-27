@@ -9,6 +9,8 @@ import { Test } from '@nestjs/testing';
 import { Connection } from 'mongoose';
 import request from 'supertest';
 import { setupApp } from '../src/setup';
+import { PermitsService } from '../src/permits/permits.service';
+import { SitesService } from '../src/sites/sites.service';
 import { AccountStatus } from '../src/users/user.schema';
 import { UsersService } from '../src/users/users.service';
 import { currentStep, totpAt } from '../src/auth/totp';
@@ -193,5 +195,50 @@ run('real MongoDB', () => {
     expect((await http().patch('/settings').set(h).send({ maxSitesPerUser: 5 }).expect(200)).body).toMatchObject({ signupEnabled: false, maxSitesPerUser: 5 });
     await http().patch('/auth/me').set(h).send({ language: 'en' }).expect(200);
     expect((await http().get('/auth/me').set(h).expect(200)).body).toMatchObject({ fullName: 'Admin Test', language: 'en' });
+  });
+
+  it('permits: full life, two people at once, expiry and duplicate sends', async () => {
+    const http = () => request(app.getHttpServer());
+    const users = app.get(UsersService);
+    const token = async (email: string, role: Role) => {
+      await users.create({ fullName: email, email, password: 'Permis@2026', role });
+      return { Authorization: `Bearer ${(await http().post('/auth/login').send({ email, password: 'Permis@2026' })).body.accessToken}` };
+    };
+    const insp = await token('pt-insp@test.tn', Role.Inspector);
+    const sup = await token('pt-sup@test.tn', Role.Supervisor);
+    const hse = await token('pt-hse@test.tn', Role.HseManager);
+    // La base a été vidée après le démarrage : on remet les sites.
+    await app.get(SitesService).seed();
+    const site = (await http().get('/sites').set(insp).expect(200)).body[0].id;
+    const ms = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+    const body = {
+      type: 'hot_work', title: 'Soudure de la bride B-12', siteId: site, place: 'Séparateur S-201', startAt: ms(-5), endAt: ms(120), workers: ['Ali'],
+      clientUuid: '3f2504e0-4f89-41d3-9a0c-0305e82c3301',
+    };
+    const p = (await http().post('/permits').set(insp).send(body).expect(201)).body;
+    expect((await http().post('/permits').set(insp).send(body).expect(201)).body.id).toBe(p.id);
+    const post = (who: typeof insp, path: string, b: object = {}) => http().post(`/permits/${p.id}${path}`).set(who).send(b);
+    await post(sup, '/approve').expect(200);
+    // Signer et refuser en même temps : une seule décision passe.
+    const both = (await Promise.all([post(hse, '/approve'), post(hse, '/reject', { reason: 'Test' })])).map((r) => r.status).sort();
+    expect(both[0]).toBe(200);
+    expect([400, 403, 409]).toContain(both[1]);
+    const after = (await http().get(`/permits/${p.id}`).set(insp).expect(200)).body;
+    expect(['approved', 'rejected']).toContain(after.status);
+
+    const q = (await http().post('/permits').set(insp).send({ ...body, clientUuid: undefined }).expect(201)).body;
+    const on = (who: typeof insp, path: string, b: object = {}) => http().post(`/permits/${q.id}${path}`).set(who).send(b);
+    const all = (l: any[]) => ({ checks: l.map((c) => ({ key: c.key, value: 'ok' })) });
+    await on(sup, '/approve').expect(200);
+    await on(hse, '/approve').expect(200);
+    await on(insp, '/start', all(q.checks)).expect(400);
+    await on(insp, '/gas-tests', { o2: 20.9, lel: 0, h2s: 0, co: 0 }).expect(200);
+    expect((await on(insp, '/start', all(q.checks)).expect(200)).body).toMatchObject({ status: 'active', gasReady: true });
+    expect((await on(insp, '/gas-tests', { o2: 20.9, lel: 15, h2s: 0, co: 0 }).expect(200)).body.status).toBe('suspended');
+    expect((await app.get(PermitsService).sweep(new Date(Date.now() + 3 * 3_600_000))).expired).toBeGreaterThanOrEqual(1);
+    expect((await http().get('/permits?state=open').set(insp).expect(200)).body.map((x: any) => [x.id, x.overdue])).toEqual([[q.id, true]]);
+    await on(insp, '/hand-back', all(q.closing)).expect(200);
+    expect((await on(sup, '/close', { accepted: true }).expect(200)).body).toMatchObject({ status: 'closed', checks: expect.arrayContaining([expect.objectContaining({ value: 'ok' })]) });
+    await http().get(`/permits/${q.id}/pdf`).set(insp).expect(200);
   });
 });
