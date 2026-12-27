@@ -57,6 +57,36 @@ import { HandoversService } from '../src/handovers/handovers.service';
 import { ChecklistTemplate, Inspection, InspectionSchedule } from '../src/inspections/inspection.schema';
 import { InspectionsController } from '../src/inspections/inspections.controller';
 import { InspectionsService } from '../src/inspections/inspections.service';
+import { AccountsController } from '../src/auth/accounts.controller';
+import { AccountsService } from '../src/auth/accounts.service';
+import { AuthCode } from '../src/auth/auth-code.schema';
+import { CodesService } from '../src/auth/codes.service';
+import { Session, TrustedDevice } from '../src/auth/session.schema';
+import { SessionsService } from '../src/auth/sessions.service';
+import { MailService } from '../src/mail/mail.service';
+import { Mail } from '../src/mail/mail.templates';
+import { Throttle } from '../src/security/throttle.schema';
+import { ThrottleService } from '../src/security/throttle.service';
+import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
+
+/** Faux serveur d'e-mails : garde les messages. @test.tn et @safelens.tn n'en reçoivent pas, comme les comptes de démo. */
+export class FakeMail {
+  mode: 'smtp' | 'console' | 'off' = 'smtp';
+  fail = false;
+  sent: { to: string; mail: Mail }[] = [];
+  canDeliver(email: string) { return this.mode !== 'off' && !/@(t|test|safelens)\.tn$/.test(email); }
+  reachable(emails: string[]) { const real = emails.filter((e) => this.canDeliver(e)); return real.length ? real : ['boite@gmail.com']; }
+  assertReady() { if (this.mode === 'off') throw new ServiceUnavailableException({ statusCode: 503, code: 'mail_off', message: 'off' }); }
+  async send(to: string, mail: Mail) {
+    if (!this.canDeliver(to)) return;
+    if (this.fail) throw new BadGatewayException({ statusCode: 502, code: 'mail_failed', message: 'échec' });
+    this.sent.push({ to, mail });
+  }
+  post(to: string, mail: Mail) { void this.send(to, mail).catch(() => undefined); }
+  /** Dernier code à 6 chiffres reçu par cette adresse. */
+  code(to: string) { return this.last(to).text.match(/^\d{6}$/m)?.[0] ?? ''; }
+  last(to: string) { return this.sent.filter((m) => m.to === to).at(-1)!.mail; }
+}
 
 /** Faux service IA : détections et rapport scénarisés. */
 export class FakeAi {
@@ -123,8 +153,16 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   process.env.STORAGE_DIR = opts.storageDir ?? mkdtempSync(join(tmpdir(), 'safelens-test-'));
   const transcriber = new FakeTranscriber();
   const ai = new FakeAi();
+  const mail = new FakeMail();
   const models = {
-    users: new FakeModel<User>({ isActive: true, language: 'fr', siteId: null, siteIds: [] } as Partial<User>),
+    users: new FakeModel<User>(() => ({
+      isActive: true, language: 'fr', siteId: null, siteIds: [], status: 'active', emailVerifiedAt: null, requestNote: '', lastLoginAt: null,
+      totpSecret: '', totpEnabledAt: null, totpLastStep: 0, recoveryHashes: [],
+    }) as unknown as Partial<User>),
+    codes: new FakeModel<AuthCode>(),
+    sessions: new FakeModel<Session>(),
+    devices: new FakeModel<TrustedDevice>(),
+    throttles: new FakeModel<Throttle>(),
     settings: new FakeModel<AppSettings>(),
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
@@ -145,10 +183,19 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
     ],
-    controllers: [HealthController, AuthController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
+      AccountsService,
+      CodesService,
+      SessionsService,
+      ThrottleService,
+      { provide: MailService, useValue: mail },
+      { provide: getModelToken(AuthCode.name), useValue: models.codes },
+      { provide: getModelToken(Session.name), useValue: models.sessions },
+      { provide: getModelToken(TrustedDevice.name), useValue: models.devices },
+      { provide: getModelToken(Throttle.name), useValue: models.throttles },
       IncidentsService,
       MediaService,
       StorageService,
@@ -187,5 +234,5 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const app: INestApplication = ref.createNestApplication();
   setupApp(app, ['http://localhost:5173']);
   await app.init();
-  return { app, models, transcriber, ai, storageDir: process.env.STORAGE_DIR! };
+  return { app, models, transcriber, ai, mail, storageDir: process.env.STORAGE_DIR! };
 }

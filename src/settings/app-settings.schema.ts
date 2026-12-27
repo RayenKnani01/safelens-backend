@@ -11,6 +11,14 @@ export class AppSettings {
 
   @Prop({ default: DEFAULT_MAX_SITES, min: 1, max: 50 })
   maxSitesPerUser: number;
+
+  /** Les personnes peuvent demander un compte (un administrateur valide toujours). */
+  @Prop({ default: true })
+  signupEnabled: boolean;
+
+  /** Domaines d'e-mail acceptés à l'inscription ; vide = tous. */
+  @Prop({ type: [String], default: [] })
+  allowedEmailDomains: string[];
 }
 
 export const AppSettingsSchema = SchemaFactory.createForClass(AppSettings);

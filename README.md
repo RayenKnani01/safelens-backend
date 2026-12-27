@@ -20,13 +20,26 @@ No database yet? `npm run start:mem` runs the API with in-memory data and the de
 Optional, against a real database. It is **wiped**, so its name must contain `test` (the test refuses otherwise):
 `MONGODB_URI_TEST="mongodb+srv://.../safelens_test?..." npm test`
 
-## Auth (Sprint 1)
+## Accounts and sign-in
 | Endpoint | Who | What |
 |---|---|---|
-| `POST /auth/login` | public | `{email, password}` → `{accessToken, tokenType, expiresIn}` |
-| `GET /auth/me` | logged in | current profile |
-| `POST /auth/me/password` | logged in | `{currentPassword, newPassword}` |
-| `GET/POST /users`, `PATCH /users/:id` | admin | manage accounts, roles, activation |
+| `POST /auth/login` | public | `{email, password, deviceToken?}` → a token, or `{otpRequired, challengeId, method}` on a new device |
+| `POST /auth/login/verify` | public | `{challengeId, code}` → token + `deviceToken` (this device is trusted for 90 days) |
+| `POST /auth/register`, `/register/verify` | public | account request: the address is checked by a code, then an admin decides |
+| `POST /auth/password/forgot`, `/password/reset` | public | same answer whether the address has an account or not |
+| `POST /auth/invitation/accept` | public | `{email, code, password}` |
+| `GET/PATCH /auth/me`, `/me/password`, `/me/email`, `/me/totp/*`, `/me/sessions` | logged in | profile, authenticator app, connected devices |
+| `GET /users`, `PATCH /users/:id` | admin | accounts, roles, sites, activation |
+| `POST /users/invite`, `/users/:id/approve · reject · unlock · logout · reset-totp` | admin | decisions and help |
+| `GET/PATCH /settings`, `POST /settings/test-mail` | admin | sign-up open or closed, accepted e-mail domains, sending test |
+
+Rules: 6-digit codes, 10 minutes, 5 tries, used once, stored as a keyed hash. 5 wrong passwords lock the sign-in for 15 minutes;
+a trusted device has its own counter, so a stranger cannot lock the owner out. A token stops working as soon as its session is closed.
+E-mail goes through SMTP (`SMTP_USER`, `SMTP_PASS`): `npm run mail:setup` asks for them, checks them and fills `.env`.
+New account requests are mailed to the admins, or to the sending mailbox when no admin has a real address. Without it, codes are printed in the server window in
+development and the features are off in production. `OTP_EXEMPT_DOMAINS` skips the code for the demo addresses, which do not exist.
+Changing `JWT_SECRET` signs everyone out and makes authenticator apps unreadable: use a recovery code or `reset-totp`.
+Locked out of an account that cannot receive e-mail: `npm run reset-password -- admin@safelens.tn`.
 
 Every route needs a JWT except those marked `@Public()`. Restrict by role with `@Roles(Role.Supervisor, Role.HseManager)`.
 Roles: `inspector`, `supervisor`, `hse_manager`, `admin`, `viewer`. JSON fields are camelCase; ids are MongoDB ObjectId strings.
