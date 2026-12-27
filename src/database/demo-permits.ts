@@ -35,7 +35,7 @@ export async function seedDemoPermits(users: UsersService, permits: PermitsServi
   await permits.addGasTest(insp, tank.id, gas);
   await permits.start(insp, tank.id, all(tank.checks));
   const pump = await ask(PermitType.ColdWork, 'Changement de la garniture de la pompe P-102', 'Pompe P-102');
-  await permits.approve(sup, pump.id);
+  await permits.approve(sup, pump.id, 'Pompe à 80 m du rack R-4, soudage après la restitution');
   await permits.start(insp, pump.id, all(pump.checks));
   await permits.handBack(insp, pump.id, all(pump.closing));
   return 4;

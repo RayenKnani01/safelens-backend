@@ -1,6 +1,8 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { Role } from '../src/common/role.enum';
+import { DEMO_USERS } from '../src/database/demo-data';
+import { seedDemoPermits } from '../src/database/demo-permits';
 import { gasProblems, incompatible, PERMIT_RULES, PermitType } from '../src/permits/permit.catalog';
 import { PermitsService } from '../src/permits/permits.service';
 import { UsersService } from '../src/users/users.service';
@@ -288,4 +290,14 @@ describe('permis de travail', () => {
     expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
     if (process.env.PERMIT_PDF_OUT) require('fs').writeFileSync(process.env.PERMIT_PDF_OUT, pdf.body);
   });
+});
+
+it('les permis de démonstration passent par le vrai parcours', async () => {
+  const { app, models } = await createTestApp();
+  const users = app.get(UsersService);
+  const siteIds = (await models.sites.find({}).exec()).slice(0, 2).map((s: any) => String(s._id));
+  for (const [fullName, email, role] of DEMO_USERS) await users.create({ fullName, email, password: PASSWORD, role, siteIds });
+  expect(await seedDemoPermits(users, app.get(PermitsService))).toBe(4);
+  expect(models.permits.docs.map((p) => p.status)).toEqual(['requested', 'approved', 'active', 'handed_back']);
+  await app.close();
 });
