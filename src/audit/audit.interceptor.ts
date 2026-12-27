@@ -56,7 +56,7 @@ export class AuditInterceptor implements NestInterceptor {
     if (!['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method)) return next.handle();
     const route: string = (req.route?.path as string | undefined) ?? req.path;
     // Lecture seule malgré le POST, ou bruit sans valeur d'audit.
-    if (/notifications|\/read$|ai-draft$|\/embed$/.test(route) && !/accept/.test(route)) return next.handle();
+    if (/notifications|\/read$|ai-draft$|\/embed$|\/position$/.test(route) && !/accept/.test(route)) return next.handle();
     if (AUTH_SILENT.has(route)) return next.handle();
 
     const write = (status: number, result?: unknown) => {

@@ -43,6 +43,14 @@ export class Site {
   @Prop()
   source?: string;
 
+  /** Où se retrouver quand il faut évacuer. */
+  @Prop({ default: '' })
+  assemblyPoint: string;
+
+  /** Numéro interne à appeler (poste de garde, salle de contrôle). */
+  @Prop({ default: '' })
+  emergencyPhone: string;
+
   @Prop({ default: true })
   active: boolean;
 }

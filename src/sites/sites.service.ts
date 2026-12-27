@@ -14,6 +14,8 @@ export interface SiteResponse {
   lat: number | null;
   lng: number | null;
   approximate: boolean;
+  assemblyPoint: string;
+  emergencyPhone: string;
   /** Distance au point demandé (km), si ?lat&lng. */
   distanceKm?: number;
 }
@@ -97,6 +99,17 @@ export class SitesService implements OnApplicationBootstrap {
     return best && !tie ? best.site : null;
   }
 
+  async emergencyInfo(id: string): Promise<{ assemblyPoint: string; emergencyPhone: string }> {
+    const d = (await this.sites.findById(id).exec()) as any;
+    return { assemblyPoint: d?.assemblyPoint ?? '', emergencyPhone: d?.emergencyPhone ?? '' };
+  }
+
+  async setEmergency(id: string, v: { assemblyPoint?: string; emergencyPhone?: string }): Promise<SiteResponse> {
+    const set = Object.fromEntries(Object.entries(v).filter(([k, x]) => ['assemblyPoint', 'emergencyPhone'].includes(k) && x !== undefined));
+    await this.sites.updateOne({ _id: id }, { $set: set }).exec();
+    return this.toResponse(await this.sites.findById(id).exec());
+  }
+
   async exists(id: string): Promise<boolean> {
     const d = (await this.sites.findById(id).exec()) as any;
     if (d) this.names.set(String(d._id), d.name);
@@ -125,6 +138,8 @@ export class SitesService implements OnApplicationBootstrap {
       lat: d.lat ?? null,
       lng: d.lng ?? null,
       approximate: d.approximate ?? true,
+      assemblyPoint: d.assemblyPoint ?? '',
+      emergencyPhone: d.emergencyPhone ?? '',
     };
   }
 }

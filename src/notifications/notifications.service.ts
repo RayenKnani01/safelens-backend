@@ -43,12 +43,11 @@ export class NotificationsService {
   async notify(userIds: Iterable<string | Types.ObjectId | null | undefined>, n: NotifyInput, exceptUserId?: string) {
     const ids = [...new Set([...userIds].filter(Boolean).map(String))].filter((id) => id !== exceptUserId && isValidObjectId(id));
     try {
-      for (const id of ids) {
-        await this.notifications.create({
-          userId: new Types.ObjectId(id), kind: n.kind, title: n.title, body: n.body ?? '',
-          incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
-        });
-      }
+      // Tous en même temps : pendant une urgence, le dernier prévenu n'attend pas les autres.
+      await Promise.all(ids.map((id) => this.notifications.create({
+        userId: new Types.ObjectId(id), kind: n.kind, title: n.title, body: n.body ?? '',
+        incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
+      })));
       void this.phones.send(ids, n.kind); // en parallèle : l'action de l'utilisateur n'attend pas ntfy
     } catch (e) {
       this.log.warn(`Notification non enregistrée : ${(e as Error).message}`);

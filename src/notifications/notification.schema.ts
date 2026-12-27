@@ -36,6 +36,11 @@ export enum NotificationKind {
   PpeRenewal = 'ppe_renewal',
   PpeCheckDue = 'ppe_check_due',
   PpeUnsafe = 'ppe_unsafe',
+  EmergencyStarted = 'emergency_started',
+  EmergencyHelp = 'emergency_help',
+  EmergencyReminder = 'emergency_reminder',
+  EmergencyDrill = 'emergency_drill',
+  EmergencyEnded = 'emergency_ended',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */

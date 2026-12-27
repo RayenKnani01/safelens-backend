@@ -60,6 +60,9 @@ import { HandoversService } from '../src/handovers/handovers.service';
 import { ChecklistTemplate, Inspection, InspectionSchedule } from '../src/inspections/inspection.schema';
 import { InspectionsController } from '../src/inspections/inspections.controller';
 import { InspectionsService } from '../src/inspections/inspections.service';
+import { EmergenciesController } from '../src/emergencies/emergencies.controller';
+import { EmergenciesService } from '../src/emergencies/emergencies.service';
+import { Emergency } from '../src/emergencies/emergency.schema';
 import { Permit } from '../src/permits/permit.schema';
 import { PermitPdfService } from '../src/permits/permit-pdf.service';
 import { PermitsController } from '../src/permits/permits.controller';
@@ -187,6 +190,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     }) as unknown as Partial<Inspection>),
     schedules: new FakeModel<InspectionSchedule>({ active: true, lastDueDate: null, weekday: 1, dayOfMonth: 1 } as Partial<InspectionSchedule>),
     handovers: new FakeModel<Handover>(() => ({ acknowledgedBy: [], inProgress: [], risks: [], toDo: [], transcript: '', summary: '', error: '' }) as unknown as Partial<Handover>),
+    emergencies: new FakeModel<Emergency>(() => ({ closedAt: null, closedBy: null, outcome: '', comment: '' }) as unknown as Partial<Emergency>),
     permits: new FakeModel<Permit>(() => ({ supervisorId: null, hseId: null, startedAt: null, suspendedAt: null, closedAt: null, remindedAt: null }) as unknown as Partial<Permit>),
     ppeStock: new FakeModel<PpeStock>(() => ({ quantity: 0, min: 0, size: '', moves: [] }) as unknown as Partial<PpeStock>),
     ppeUnits: new FakeModel<PpeUnit>(() => ({ out: false, issueId: null, reminded: 0, checks: [] }) as unknown as Partial<PpeUnit>),
@@ -203,7 +207,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       OfflineModule,
     ],
-    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
@@ -240,6 +244,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(Notification.name), useValue: models.notifications },
       InspectionsService,
       HandoversService,
+      EmergenciesService,
+      { provide: getModelToken(Emergency.name), useValue: models.emergencies },
       PermitsService,
       PermitPdfService,
       { provide: getModelToken(Permit.name), useValue: models.permits },
