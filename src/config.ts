@@ -24,6 +24,8 @@ export default () => {
       exemptDomains: (env.OTP_EXEMPT_DOMAINS ?? (env.NODE_ENV === 'production' ? '' : 'safelens.tn')).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
       console: env.NODE_ENV !== 'production',
     },
+    /** Alertes sur le téléphone, application fermée (ntfy, gratuit). NTFY_URL=off pour couper, ou l'adresse de son propre serveur. */
+    ntfyUrl: env.NTFY_URL === 'off' ? '' : (env.NTFY_URL || (env.NODE_ENV === 'test' ? '' : 'https://ntfy.sh')).replace(/\/+$/, ''),
     corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim()),
     admin: {
       email: env.ADMIN_EMAIL ?? 'admin@safelens.tn',

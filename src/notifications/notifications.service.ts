@@ -4,6 +4,7 @@ import { isValidObjectId, Model, Types } from 'mongoose';
 import { Role } from '../common/role.enum';
 import { UsersService } from '../users/users.service';
 import { Notification, NotificationKind } from './notification.schema';
+import { PhoneAlertsService } from './phone-alerts.service';
 
 export interface NotificationResponse {
   id: string;
@@ -35,6 +36,7 @@ export class NotificationsService {
   constructor(
     @InjectModel(Notification.name) private readonly notifications: Model<Notification>,
     private readonly users: UsersService,
+    private readonly phones: PhoneAlertsService,
   ) {}
 
   /** Notifie des utilisateurs (sauf l'auteur de l'action). Ne fait jamais échouer l'action métier. */
@@ -47,6 +49,7 @@ export class NotificationsService {
           incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
         });
       }
+      void this.phones.send(ids, n.kind); // en parallèle : l'action de l'utilisateur n'attend pas ntfy
     } catch (e) {
       this.log.warn(`Notification non enregistrée : ${(e as Error).message}`);
     }
