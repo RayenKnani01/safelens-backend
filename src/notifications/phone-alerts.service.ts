@@ -10,7 +10,7 @@ import { PhoneAlert } from './phone-alert.schema';
 export interface PhoneAlertState { available: boolean; enabled: boolean; topic: string | null; server: string }
 
 type Lang = 'fr' | 'ar' | 'en';
-type Group = 'critical' | 'incident' | 'action' | 'inspection' | 'handover' | 'permit' | 'permitUrgent' | 'ppe' | 'account' | 'report' | 'test';
+type Group = 'critical' | 'incident' | 'action' | 'inspection' | 'handover' | 'permit' | 'permitUrgent' | 'ppe' | 'account' | 'report' | 'emergency' | 'drill' | 'emergencyOver' | 'test';
 
 /**
  * Texte volontairement général : il passe par un service extérieur et s'affiche sur un écran verrouillé.
@@ -27,7 +27,13 @@ const TITLES: Record<Group, Record<Lang, string>> = {
   ppe: { fr: 'Un EPI vous concerne', ar: 'معدات وقاية تخصك', en: 'Protective equipment needs you' },
   account: { fr: 'Une demande de compte attend', ar: 'طلب حساب في الانتظار', en: 'An account request is waiting' },
   report: { fr: 'Le bilan du mois est prêt', ar: 'التقرير الشهري جاهز', en: 'The monthly summary is ready' },
+  emergency: { fr: 'URGENCE sur votre site', ar: 'حالة طوارئ في موقعك', en: 'EMERGENCY on your site' },
+  drill: { fr: 'EXERCICE d’urgence sur votre site', ar: 'تمرين طوارئ في موقعك', en: 'Emergency DRILL on your site' },
+  emergencyOver: { fr: 'L’alerte est terminée', ar: 'انتهت حالة الطوارئ', en: 'The alert is over' },
   test: { fr: 'SafeLens : les alertes marchent', ar: 'SafeLens: التنبيهات تعمل', en: 'SafeLens: alerts work' },
+};
+const ANSWER: Record<Lang, string> = {
+  fr: 'Ouvrez SafeLens et dites si vous êtes en sécurité.', ar: 'افتح SafeLens وأخبرنا إن كنت في أمان.', en: 'Open SafeLens and say if you are safe.',
 };
 const OPEN: Record<Lang, string> = { fr: 'Ouvrez SafeLens pour voir le détail.', ar: 'افتح SafeLens لمعرفة التفاصيل.', en: 'Open SafeLens for the details.' };
 
@@ -37,6 +43,9 @@ function groupOf(kind: NotificationKind): Group {
   if (kind === NotificationKind.IncidentCritical) return 'critical';
   if (kind === NotificationKind.MonthlyReport) return 'report';
   if (kind === NotificationKind.AccountRequested) return 'account';
+  if (kind === NotificationKind.EmergencyDrill) return 'drill';
+  if (kind === NotificationKind.EmergencyEnded) return 'emergencyOver';
+  if (kind.startsWith('emergency_')) return 'emergency';
   if (kind.startsWith('permit_')) return URGENT.has(kind) ? 'permitUrgent' : 'permit';
   const first = kind.split('_')[0];
   return first === 'incident' || first === 'action' || first === 'inspection' || first === 'handover' ? first : 'ppe';
@@ -97,19 +106,28 @@ export class PhoneAlertsService {
   /** Prévient les téléphones dont l'application est fermée. Ne fait jamais échouer l'appelant. */
   async send(userIds: string[], kind: NotificationKind): Promise<void> {
     if (!this.server) return;
-    const closed = userIds.filter((id) => Date.now() - (this.open.get(id) ?? 0) > OPEN_FOR_MS);
+    const group = groupOf(kind);
+    const emergency = group === 'emergency' || group === 'drill';
+    // Une urgence sonne toujours : le téléphone peut être posé, SafeLens ouvert.
+    const closed = emergency ? userIds : userIds.filter((id) => Date.now() - (this.open.get(id) ?? 0) > OPEN_FOR_MS);
     await Promise.all(
       closed.map(async (id) => {
         try {
           const doc = await this.find(id);
           if (!doc?.enabled) return;
-          const group = groupOf(kind);
-          await this.publish(doc.topic, await this.langOf(id), group, group === 'critical' || group === 'permitUrgent');
+          await this.publish(doc.topic, await this.langOf(id), group, emergency || group === 'critical' || group === 'permitUrgent');
         } catch (e) {
           this.log.warn(`Alerte non envoyée : ${(e as Error).message}`);
         }
       }),
     );
+  }
+
+  /** Parmi ces personnes, celles dont le téléphone sonne même SafeLens fermé. */
+  async enabledAmong(userIds: string[]): Promise<Set<string>> {
+    if (!this.server || !userIds.length) return new Set();
+    const docs = await this.alerts.find({ userId: { $in: userIds.map((id) => new Types.ObjectId(id)) }, enabled: true }).exec();
+    return new Set(docs.map((d) => String(d.userId)));
   }
 
   private find(userId: string) {
@@ -126,7 +144,11 @@ export class PhoneAlertsService {
       const res = await fetch(this.server, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, title: TITLES[group][lang], message: OPEN[lang], priority: urgent ? 5 : 4, click: 'safelens://alerts' }),
+        body: JSON.stringify({
+          topic, title: TITLES[group][lang], message: group === 'emergency' || group === 'drill' ? ANSWER[lang] : OPEN[lang], priority: urgent ? 5 : 4,
+          click: group === 'emergency' || group === 'drill' ? 'safelens://emergency' : 'safelens://alerts',
+          ...(group === 'emergency' ? { tags: ['rotating_light'] } : {}),
+        }),
         signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) this.log.warn(`ntfy a répondu ${res.status}`);

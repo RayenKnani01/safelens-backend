@@ -99,6 +99,21 @@ Models: NVIDIA FastConformer (CC-BY 4.0), converted for sherpa-onnx. Sources are
 dangerous work). Rules and sources (HSG250, OSHA 1910.146 and 1915.11, NIOSH) are in `src/permits/permit.catalog.ts`; ETAP must replace them with its own procedure
 before real use. `npm run seed:permits` adds four permits of the day for a demo.
 
+## Emergency
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /emergencies` | field roles, admin | `type: sos` for anyone in danger; `evacuation` and `drill: true` for managers of the site. The site is the one given, else the nearest to the position (50 km), else the person's only site, else `400 site_needed` |
+| `GET /emergencies/active`, `/emergencies`, `/:id` | people of the site; all for HSE, admin, viewer | what is going on, history, roll call with timeline |
+| `POST /emergencies/:id/answer` | anyone on the roll call | `safe`, `help` or `away` |
+| `POST /emergencies/:id/people/:userId` | managers of the site | answer for someone they have seen |
+| `POST /emergencies/:id/position · details` | the person · the author or a manager | better position, kind of danger |
+| `POST /emergencies/:id/remind · close` | managers of the site | the author can only close as a false alarm; a reason is required while someone is missing |
+| `GET /emergencies/sites`, `PATCH /emergencies/sites/:siteId` | managers | who is called and which phones ring; assembly point and site phone number |
+
+One emergency at a time per site: a second SOS joins the first one, and a real SOS ends a drill. People who have not answered are called again every
+2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top
+priority) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
+
 **PPE stock** (`/ppe`): quantity per site and size, requests, hand-over with confirmation, returns, and one-by-one gear (harness, gas detector,
 breathing set) that cannot be handed over once its check is overdue. Stock and its history are written in one atomic update. The order list compares
 the last 90 days of hand-overs with what is left; missing-PPE reports (AI detections and text) are shown next to the stock. Life and check intervals
@@ -115,6 +130,7 @@ src/
   storage/     file storage (disk; MinIO later)
   transcription/ client of the Whisper service
   permits/     permit-to-work rules, workflow, PDF
+  emergencies/ SOS, roll call, drills
   sites/       site schema
   database/    seed script + demo data
 test/          API tests (in-memory models, `test-app.ts`) + optional real-MongoDB test

@@ -6,6 +6,7 @@ import config from './config';
 import { HealthController } from './health/health.controller';
 import { AssistantModule } from './assistant/assistant.module';
 import { AuditModule } from './audit/audit.module';
+import { EmergenciesModule } from './emergencies/emergencies.module';
 import { HandoversModule } from './handovers/handovers.module';
 import { InspectionsModule } from './inspections/inspections.module';
 import { NotificationsModule } from './notifications/notifications.module';
@@ -35,6 +36,7 @@ import { UsersModule } from './users/users.module';
     PermitsModule,
     PpeModule,
     OfflineModule,
+    EmergenciesModule,
     AssistantModule,
     AuditModule,
   ],

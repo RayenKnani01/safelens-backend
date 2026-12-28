@@ -14,6 +14,6 @@ import { PhoneAlertsService } from './phone-alerts.service';
   ])],
   controllers: [NotificationsController],
   providers: [NotificationsService, PhoneAlertsService],
-  exports: [NotificationsService],
+  exports: [NotificationsService, PhoneAlertsService],
 })
 export class NotificationsModule {}

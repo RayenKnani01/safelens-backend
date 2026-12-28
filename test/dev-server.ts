@@ -5,6 +5,7 @@ import { Role } from '../src/common/role.enum';
 import { DEMO_PASSWORD, DEMO_USERS, seedDemoIncidents } from '../src/database/demo-data';
 import { seedDemoPermits } from '../src/database/demo-permits';
 import { seedDemoPpe } from '../src/database/demo-ppe';
+import { EmergenciesService } from '../src/emergencies/emergencies.service';
 import { IncidentsService } from '../src/incidents/incidents.service';
 import { PermitsService } from '../src/permits/permits.service';
 import { PpeService } from '../src/ppe/ppe.service';
@@ -32,6 +33,7 @@ import { createTestApp } from './test-app';
   await seedDemoPpe(users, app.get(PpeService));
   // Comme en vrai : fin de validité vérifiée chaque minute.
   setInterval(() => void app.get(PermitsService).sweep(), 60_000);
+  setInterval(() => void app.get(EmergenciesService).sweep(), 20_000);
   const port = Number(process.env.PORT ?? 3000);
   await app.listen(port);
   console.log(`up on :${port} — admin@safelens.tn / Admin@2026, démo / ${DEMO_PASSWORD}, ${n} incidents`);
