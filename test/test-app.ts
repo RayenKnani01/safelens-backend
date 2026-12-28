@@ -1,3 +1,4 @@
+import { OfflineModule } from '../src/offline/offline.module';
 import { Site } from '../src/sites/site.schema';
 import { SitesController } from '../src/sites/sites.controller';
 import { SitesService } from '../src/sites/sites.service';
@@ -43,6 +44,8 @@ import { StatsService } from '../src/incidents/stats/stats.service';
 import { Notification } from '../src/notifications/notification.schema';
 import { NotificationsController } from '../src/notifications/notifications.controller';
 import { NotificationsService } from '../src/notifications/notifications.service';
+import { PhoneAlert } from '../src/notifications/phone-alert.schema';
+import { PhoneAlertsService } from '../src/notifications/phone-alerts.service';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AssistantController } from '../src/assistant/assistant.controller';
 import { AssistantService } from '../src/assistant/assistant.service';
@@ -176,6 +179,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
+    phoneAlerts: new FakeModel<PhoneAlert>({ enabled: true } as Partial<PhoneAlert>),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
     checklists: new FakeModel<ChecklistTemplate>({ active: true } as Partial<ChecklistTemplate>),
     inspections: new FakeModel<Inspection>(() => ({
@@ -197,6 +201,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     imports: [
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
+      OfflineModule,
     ],
     controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
     providers: [
@@ -229,6 +234,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       StatsService,
       IncidentsExportService,
       NotificationsService,
+      PhoneAlertsService,
+      { provide: getModelToken(PhoneAlert.name), useValue: models.phoneAlerts },
       { provide: getModelToken(CorrectiveAction.name), useValue: models.actions },
       { provide: getModelToken(Notification.name), useValue: models.notifications },
       InspectionsService,
