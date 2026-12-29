@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { MEDIA_RULES, MediaKind } from '../incidents/media/media.types';
-import { ChecksDto, CloseDto, CommentDto, CreatePermitDto, GasTestDto, ListPermitsQuery, PermitPhotoDto, ReasonDto } from './permit.dto';
+import { ChecksDto, CloseDto, CommentDto, CreatePermitDto, GasTestDto, ListPermitsQuery, PermitPhotoDto, ReasonDto, RescheduleDto } from './permit.dto';
 import { PermitPdfService } from './permit-pdf.service';
 import { PermitsService, WORK_ROLES } from './permits.service';
 
@@ -50,6 +50,12 @@ export class PermitsController {
   @Post(':id/cancel') @HttpCode(200)
   cancel(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CommentDto) {
     return this.permits.cancel(user, id, dto.comment);
+  }
+
+  /** Déplace un permis pas encore commencé, par exemple à un moment moins chaud ou sans vent. */
+  @Post(':id/reschedule') @HttpCode(200)
+  reschedule(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: RescheduleDto) {
+    return this.permits.reschedule(user, id, dto);
   }
 
   @Post(':id/gas-tests') @HttpCode(200)

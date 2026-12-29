@@ -150,6 +150,22 @@ export class AiDraft {
   acceptedFields: string[];
 }
 
+/** Météo au moment et à l'endroit du signalement (Open-Meteo), avec les niveaux de SafeLens de 0 à 3. */
+@Schema({ _id: false })
+export class IncidentWeather {
+  @Prop({ type: Date, required: true }) at: Date;
+  @Prop({ required: true }) temp: number;
+  @Prop({ required: true }) humidity: number;
+  @Prop({ required: true }) wind: number;
+  @Prop({ required: true }) gust: number;
+  @Prop({ type: Number, default: null }) dust: number | null;
+  @Prop({ required: true }) heat: number;
+  @Prop({ required: true }) windLevel: number;
+  @Prop({ required: true }) sand: number;
+  /** Minutes de travail modéré conseillées par heure. */
+  @Prop({ required: true }) work: number;
+}
+
 @Schema({ timestamps: true })
 export class Incident {
   /** Référence lisible, ex. INC-2026-0042. */
@@ -200,6 +216,12 @@ export class Incident {
   @Prop({ type: Boolean, default: true, index: true })
   embeddingStale: boolean;
 
+  @Prop({ type: IncidentWeather, default: null })
+  weather: IncidentWeather | null;
+
+  /** Demandes de météo sans résultat ; on arrête après quelques essais. */
+  @Prop({ default: 0 })
+  weatherTries: number;
 
   @Prop({ type: [HistoryEntry], default: [] })
   history: HistoryEntry[];

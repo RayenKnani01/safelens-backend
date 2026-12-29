@@ -41,6 +41,9 @@ export enum NotificationKind {
   EmergencyReminder = 'emergency_reminder',
   EmergencyDrill = 'emergency_drill',
   EmergencyEnded = 'emergency_ended',
+  WeatherAlert = 'weather_alert',
+  WeatherPermit = 'weather_permit',
+  WeatherTest = 'weather_test',
 }
 
 /** Notification dans l'application (cloche web, écran mobile). */

@@ -81,6 +81,12 @@ import { MailService } from '../src/mail/mail.service';
 import { Mail } from '../src/mail/mail.templates';
 import { Throttle } from '../src/security/throttle.schema';
 import { ThrottleService } from '../src/security/throttle.service';
+import { OpenMeteoClient, Point } from '../src/weather/open-meteo.client';
+import { WeatherAlertsService } from '../src/weather/weather-alerts.service';
+import { WeatherController } from '../src/weather/weather.controller';
+import { dayOf, Reading } from '../src/weather/weather.rules';
+import { PastDay, WeatherHistory, WeatherNotice } from '../src/weather/weather.schema';
+import { WeatherService } from '../src/weather/weather.service';
 import { BadGatewayException, ServiceUnavailableException } from '@nestjs/common';
 
 /** Faux serveur d'e-mails : garde les messages. @test.tn et @safelens.tn n'en reçoivent pas, comme les comptes de démo. */
@@ -100,6 +106,42 @@ export class FakeMail {
   /** Dernier code à 6 chiffres reçu par cette adresse. */
   code(to: string) { return this.last(to).text.match(/^\d{6}$/m)?.[0] ?? ''; }
   last(to: string) { return this.sent.filter((m) => m.to === to).at(-1)!.mail; }
+}
+
+/**
+ * Fausse météo : une journée tiède et calme, que chaque test change heure par heure avec `hour`.
+ * Éteinte par défaut, pour que les autres tests ne s'en occupent pas.
+ */
+export class FakeWeather {
+  enabled = false;
+  fail = false;
+  calls = 0;
+  pastCalls: { points: Point[]; from: string; to: string }[] = [];
+  /** Change une heure : (point, date, heure à Tunis, jour « AAAA-MM-JJ »). */
+  hour: (p: Point, at: Date, hour: number, day: string) => Partial<Reading> = () => ({});
+  maxOf: (p: Point, day: string) => number | null = () => 25;
+
+  private range(points: Point[], from: string, days: number): Reading[][] {
+    if (this.fail) throw new Error('Open-Meteo a répondu 503');
+    const start = Date.parse(`${from}T00:00:00+01:00`);
+    return points.map((p) => Array.from({ length: days * 24 }, (_, i) => {
+      const at = new Date(start + i * 3_600_000), h = i % 24;
+      return { at, temp: 24, humidity: 30, wind: 10, gust: 18, cloud: 50, day: h >= 6 && h < 19, dust: 20, ...this.hour(p, at, h, dayOf(at)) };
+    }));
+  }
+  async forecast(points: Point[]) { this.calls++; return this.range(points, dayOf(new Date()), 5); }
+  async past(points: Point[], from: string, to: string) {
+    this.pastCalls.push({ points, from, to });
+    return this.range(points, from, (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1);
+  }
+  async pastDays(points: Point[], from: string, to: string): Promise<PastDay[][]> {
+    if (this.fail) throw new Error('Open-Meteo a répondu 503');
+    const n = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+    return points.map((p) => Array.from({ length: n }, (_, i) => {
+      const d = new Date(Date.parse(from) + i * 86_400_000).toISOString().slice(0, 10);
+      return { d, t: this.maxOf(p, d), g: 30 };
+    }));
+  }
 }
 
 /** Faux service IA : détections et rapport scénarisés. */
@@ -168,6 +210,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const transcriber = new FakeTranscriber();
   const ai = new FakeAi();
   const mail = new FakeMail();
+  const weather = new FakeWeather();
   const models = {
     users: new FakeModel<User>(() => ({
       isActive: true, language: 'fr', siteId: null, siteIds: [], status: 'active', emailVerifiedAt: null, requestNote: '', lastLoginAt: null,
@@ -178,7 +221,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     devices: new FakeModel<TrustedDevice>(),
     throttles: new FakeModel<Throttle>(),
     settings: new FakeModel<AppSettings>(),
-    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null }) as unknown as Partial<Incident>),
+    incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null, weather: null, weatherTries: 0 }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
@@ -198,6 +241,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       size: '', quantity: 1, reason: 'new', note: '', holderId: null, unitId: null, serial: '', requestedAt: null, givenAt: null, givenBy: null, receivedAt: null,
       replaceAt: null, endedAt: null, endComment: '', replacesId: null, remindedAt: null, clientUuid: null,
     }) as unknown as Partial<PpeIssue>),
+    weatherNotices: new FakeModel<WeatherNotice>(() => ({ permitId: null, people: 0, test: false }) as unknown as Partial<WeatherNotice>),
+    weatherHistories: new FakeModel<WeatherHistory>(() => ({ days: [] }) as unknown as Partial<WeatherHistory>),
     reports: new FakeModel<MonthlyReport>(),
     audit: new FakeModel<AuditEntry>(),
   };
@@ -207,7 +252,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       OfflineModule,
     ],
-    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
@@ -254,6 +299,11 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(PpeStock.name), useValue: models.ppeStock },
       { provide: getModelToken(PpeUnit.name), useValue: models.ppeUnits },
       { provide: getModelToken(PpeIssue.name), useValue: models.ppeIssues },
+      { provide: OpenMeteoClient, useValue: weather },
+      WeatherService,
+      WeatherAlertsService,
+      { provide: getModelToken(WeatherNotice.name), useValue: models.weatherNotices },
+      { provide: getModelToken(WeatherHistory.name), useValue: models.weatherHistories },
       AssistantService,
       AuditService,
       { provide: getModelToken(ChecklistTemplate.name), useValue: models.checklists },
@@ -270,5 +320,5 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const app: INestApplication = ref.createNestApplication();
   setupApp(app, ['http://localhost:5173']);
   await app.init();
-  return { app, models, transcriber, ai, mail, storageDir: process.env.STORAGE_DIR! };
+  return { app, models, transcriber, ai, mail, weather, storageDir: process.env.STORAGE_DIR! };
 }

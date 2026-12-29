@@ -122,10 +122,11 @@ export class FakeModel<T extends Record<string, any>> {
     });
   }
 
-  updateOne(q: Query, update: { $set?: Record<string, unknown> }) {
+  updateOne(q: Query, update: { $set?: Record<string, unknown>; $inc?: Record<string, number> }) {
     return new FakeQuery(() => {
       const doc = this.docs.find((d) => matches(d, q));
       if (doc && update.$set) Object.assign(doc, update.$set);
+      if (doc && update.$inc) for (const [k, v] of Object.entries(update.$inc)) doc[k] = (doc[k] ?? 0) + v;
       return { matchedCount: doc ? 1 : 0, modifiedCount: doc ? 1 : 0 };
     });
   }

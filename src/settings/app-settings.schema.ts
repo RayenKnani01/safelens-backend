@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { DEFAULT_WIND_LIMIT } from '../weather/weather.rules';
 
 /** Nombre de sites qu'un employé peut couvrir tant que l'administrateur n'a rien choisi. */
 export const DEFAULT_MAX_SITES = 4;
@@ -19,6 +20,10 @@ export class AppSettings {
   /** Domaines d'e-mail acceptés à l'inscription ; vide = tous. */
   @Prop({ type: [String], default: [] })
   allowedEmailDomains: string[];
+
+  /** Rafales (km/h) au-delà desquelles SafeLens déconseille le levage et le travail en hauteur. */
+  @Prop({ default: DEFAULT_WIND_LIMIT, min: 20, max: 72 })
+  windLimit: number;
 }
 
 export const AppSettingsSchema = SchemaFactory.createForClass(AppSettings);

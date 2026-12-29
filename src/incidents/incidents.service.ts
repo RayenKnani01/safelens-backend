@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Counter } from '../common/counter.schema';
@@ -7,6 +7,7 @@ import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators';
 import { SitesService } from '../sites/sites.service';
+import { WeatherAt, WeatherService } from '../weather/weather.service';
 import { UsersService } from '../users/users.service';
 import { userRef, UserMap, UserRef } from '../users/users.lookup';
 import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
@@ -46,6 +47,8 @@ export interface IncidentResponse {
   history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
   media: MediaResponse[];
   aiDraft: AiDraftResponse;
+  /** Météo à cet endroit et à ce moment ; null si elle est inconnue. */
+  weather: WeatherAt | null;
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
@@ -96,6 +99,8 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 @Injectable()
 export class IncidentsService {
+  private readonly log = new Logger(IncidentsService.name);
+
   constructor(
     @InjectModel(Incident.name) private readonly incidents: Model<Incident>,
     @InjectModel(Counter.name) private readonly counters: Model<Counter>,
@@ -103,6 +108,7 @@ export class IncidentsService {
     private readonly sites: SitesService,
     private readonly notifications: NotificationsService,
     @InjectModel(CorrectiveAction.name) private readonly actions: Model<CorrectiveAction>,
+    private readonly weather: WeatherService,
   ) {}
 
   // ---------- lecture ----------
@@ -217,6 +223,7 @@ export class IncidentsService {
       history,
     });
     if (dto.submit) await this.notifyTransition(doc, IncidentStatus.Draft, IncidentStatus.Submitted, user.id);
+    void this.keepWeather(doc); // le téléphone n'attend pas la météo
     return { incident: this.toResponse(doc, await this.lookupUsers([doc]), user), created: true };
   }
 
@@ -233,7 +240,10 @@ export class IncidentsService {
     if (siteId) doc.siteId = new Types.ObjectId(siteId);
     if (occurredAt) doc.occurredAt = new Date(occurredAt);
     doc.embeddingStale = true; // l'assistant recalculera son vecteur
+    const moved = !!(location || siteId || occurredAt);
+    if (moved) Object.assign(doc, { weather: null, weatherTries: 0 });
     await doc.save();
+    if (moved) void this.keepWeather(doc);
     return this.toResponse(doc, await this.lookupUsers([doc]), user);
   }
 
@@ -309,6 +319,43 @@ export class IncidentsService {
     }
   }
 
+  // ---------- météo ----------
+
+  /** Note la météo du lieu et de l'heure du signalement. Ne fait jamais échouer l'appelant ; reprise plus tard sans réseau. */
+  async keepWeather(d: Pick<IncidentDocument, '_id' | 'location' | 'siteId' | 'occurredAt'>): Promise<'kept' | 'none' | 'failed'> {
+    if (!this.weather.enabled) return 'none';
+    try {
+      const c = d.location?.coordinates;
+      const site = c?.length === 2 ? null : d.siteId ? (await this.sites.position(String(d.siteId))) : null;
+      const point = c?.length === 2 ? { lng: c[0], lat: c[1] } : site;
+      if (!point) return 'none';
+      const w = await this.weather.at(point, new Date(d.occurredAt));
+      // Mise à jour ciblée : le rapport peut être modifié au même moment. Un déplacement entre-temps annule cette météo.
+      const same = { _id: d._id, occurredAt: d.occurredAt, siteId: d.siteId ?? null };
+      if (w) await this.incidents.updateOne(same, { $set: { weather: w } }).exec();
+      else await this.incidents.updateOne(same, { $inc: { weatherTries: 1 } }).exec();
+      return w ? 'kept' : 'none';
+    } catch (e) {
+      this.log.warn(`Météo du signalement non reçue : ${(e as Error).message}`);
+      return 'failed';
+    }
+  }
+
+  /** Signalements sans météo : anciens, ou faits sans réseau. Quelques-uns à la fois pour ménager le service gratuit. */
+  async fillWeather(max = 40): Promise<number> {
+    if (!this.weather.enabled) return 0;
+    const docs = await this.incidents
+      .find({ weather: null, status: { $ne: IncidentStatus.Draft }, $and: [{ $or: [{ weatherTries: { $lt: 3 } }, { weatherTries: { $exists: false } }] }, { $or: [{ siteId: { $ne: null } }, { location: { $ne: null } }] }] })
+      .sort({ occurredAt: -1 }).limit(max).exec();
+    let n = 0;
+    for (const d of docs) {
+      const r = await this.keepWeather(d);
+      if (r === 'kept') n++;
+      if (r === 'failed') break; // service en panne : inutile d'insister, la suite au prochain passage
+    }
+    return n;
+  }
+
   // ---------- outils ----------
 
   private async assertSite(id: string) {
@@ -374,6 +421,7 @@ export class IncidentsService {
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
       aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id)),
+      weather: toWeather(d.weather),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
@@ -381,6 +429,12 @@ export class IncidentsService {
       canEdit: this.canEdit(d, user),
     };
   }
+}
+
+function toWeather(w: IncidentDocument['weather'] | undefined): WeatherAt | null {
+  if (!w) return null;
+  const { at, temp, humidity, wind, gust, dust, heat, windLevel, sand, work } = w;
+  return { at, temp, humidity, wind, gust, dust: dust ?? null, heat, windLevel, sand, work } as WeatherAt;
 }
 
 export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse {
