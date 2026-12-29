@@ -29,6 +29,8 @@ Optional, against a real database. It is **wiped**, so its name must contain `te
 | `POST /auth/password/forgot`, `/password/reset` | public | same answer whether the address has an account or not |
 | `POST /auth/invitation/accept` | public | `{email, code, password}` |
 | `GET/PATCH /auth/me`, `/me/password`, `/me/email`, `/me/totp/*`, `/me/sessions` | logged in | profile, authenticator app, connected devices |
+| `POST/DELETE /auth/me/photo` | logged in | own profile photo (field `file`, JPEG or PNG, 3 MB max). Position, device and date are removed from the file before it is stored |
+| `GET /users/:id/photo`, `DELETE /users/:id/photo` | logged in, admin | see someone's photo; the admin can remove one |
 | `GET /users`, `PATCH /users/:id` | admin | accounts: name, address, language, role, sites, activation. A new address is announced to both addresses, and verified by the next code |
 | `GET /users/:id/departure`, `DELETE /users/:id {successorId?}` | admin | deletes an account for good. `departure` says what it holds. Open actions and inspections go to `successorId`; a permit in progress blocks. Sign-in, address and sessions disappear; the name stays in signed reports |
 | `POST /users/invite`, `/users/:id/approve · reject · unlock · logout · reset-totp` | admin | decisions and help |
