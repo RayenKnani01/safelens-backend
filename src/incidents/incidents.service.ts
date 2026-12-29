@@ -7,7 +7,7 @@ import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators';
 import { SitesService } from '../sites/sites.service';
-import { WeatherAt, WeatherService } from '../weather/weather.service';
+import { IncidentWeatherResponse, WeatherService } from '../weather/weather.service';
 import { UsersService } from '../users/users.service';
 import { userRef, UserMap, UserRef } from '../users/users.lookup';
 import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
@@ -48,7 +48,7 @@ export interface IncidentResponse {
   media: MediaResponse[];
   aiDraft: AiDraftResponse;
   /** Météo à cet endroit et à ce moment ; null si elle est inconnue. */
-  weather: WeatherAt | null;
+  weather: IncidentWeatherResponse | null;
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
@@ -431,10 +431,11 @@ export class IncidentsService {
   }
 }
 
-function toWeather(w: IncidentDocument['weather'] | undefined): WeatherAt | null {
+/** Même forme que la météo d'un site : l'application lit les deux avec le même code. */
+function toWeather(w: IncidentDocument['weather'] | undefined): IncidentWeatherResponse | null {
   if (!w) return null;
   const { at, temp, humidity, wind, gust, dust, heat, windLevel, sand, work } = w;
-  return { at, temp, humidity, wind, gust, dust: dust ?? null, heat, windLevel, sand, work } as WeatherAt;
+  return { at, temp, humidity, wind, gust, dust: dust ?? null, heat, windLevel, sand, work: { moderate: work } } as IncidentWeatherResponse;
 }
 
 export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse {
