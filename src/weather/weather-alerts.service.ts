@@ -183,10 +183,14 @@ export class WeatherAlertsService implements OnApplicationBootstrap, OnModuleDes
     for (const s of missing) groups.set(last(s.id), [...(groups.get(last(s.id)) ?? []), s]);
     for (const [from, group] of groups) {
       const first = from ? new Date(Date.parse(from) + DAY).toISOString().slice(0, 10) : start;
-      const lists = await this.client.pastDays(group, first, until);
-      for (const [i, s] of group.entries()) {
-        const days = [...(known.get(s.id) ?? []), ...lists[i].filter((d) => d.t !== null)].filter((d) => d.d >= start);
-        await this.histories.findOneAndUpdate({ siteId: new Types.ObjectId(s.id) }, { $set: { days } }, { upsert: true }).exec();
+      // Quatre sites à la fois : une trop grosse demande est refusée, et ce qui est reçu reste acquis.
+      for (let k = 0; k < group.length; k += 4) {
+        const part = group.slice(k, k + 4);
+        const lists = await this.client.pastDays(part, first, until);
+        for (const [i, s] of part.entries()) {
+          const days = [...(known.get(s.id) ?? []), ...lists[i].filter((d) => d.t !== null)].filter((d) => d.d >= start);
+          await this.histories.findOneAndUpdate({ siteId: new Types.ObjectId(s.id) }, { $set: { days } }, { upsert: true }).exec();
+        }
       }
     }
     return missing.length;
