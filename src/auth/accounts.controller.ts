@@ -1,7 +1,8 @@
-import { Body, Controller, Delete, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Roles } from '../common/decorators';
+import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { Role } from '../common/role.enum';
+import { UpdateUserDto } from '../users/dto/user.dto';
 import { UsersService } from '../users/users.service';
 import { AccountsService } from './accounts.service';
 import { AuthService } from './auth.service';
@@ -18,6 +19,11 @@ export class AccountsController {
     private readonly auth: AuthService,
     private readonly users: UsersService,
   ) {}
+
+  @Patch(':id')
+  update(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body() dto: UpdateUserDto) {
+    return this.accounts.update(admin.id, id, dto);
+  }
 
   @Post('invite')
   invite(@Body() dto: InviteDto) {
@@ -55,11 +61,5 @@ export class AccountsController {
   @Post(':id/reset-totp') @HttpCode(204)
   async resetTotp(@Param('id') id: string) {
     await this.auth.adminResetTotp(await this.users.get(id));
-  }
-
-  /** Efface une demande ou une invitation qui n'a jamais servi. */
-  @Delete(':id') @HttpCode(204)
-  remove(@Param('id') id: string) {
-    return this.accounts.remove(id);
   }
 }

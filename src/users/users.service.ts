@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 import { FilterQuery, isValidObjectId, Model, Types } from 'mongoose';
 import { Role } from '../common/role.enum';
 import { SettingsService } from '../settings/settings.service';
@@ -34,8 +35,9 @@ export class UsersService {
     return this.users.findById(id).exec();
   }
 
+  /** Tous les comptes, sauf les supprimés. */
   list(role?: Role): Promise<UserDocument[]> {
-    return this.users.find(role ? { role } : {}).sort({ createdAt: 1 }).exec();
+    return this.users.find({ status: { $ne: AccountStatus.Deleted }, ...(role ? { role } : {}) }).sort({ createdAt: 1 }).exec();
   }
 
   async create(dto: CreateUserDto): Promise<UserDocument> {
@@ -62,17 +64,27 @@ export class UsersService {
     });
   }
 
-  /** Supprime un compte qui n'a jamais servi ; les autres sont désactivés, car l'historique les cite. */
+  /**
+   * Supprime un compte. Une demande ou une invitation disparaît tout à fait. Un compte qui a servi perd son adresse,
+   * son mot de passe et ses accès ; son nom reste, car un rapport ou un permis doit toujours dire qui l'a signé.
+   */
   async remove(user: UserDocument): Promise<void> {
-    if (![AccountStatus.Pending, AccountStatus.Invited, AccountStatus.Rejected].includes(user.status)) {
-      throw new BadRequestException('Ce compte a déjà servi : désactivez-le au lieu de le supprimer.');
+    if ([AccountStatus.Pending, AccountStatus.Invited, AccountStatus.Rejected].includes(user.status)) {
+      await this.users.deleteOne({ _id: user._id }).exec();
+      return;
     }
-    await this.users.deleteOne({ _id: user._id }).exec();
+    if (user.role === Role.Admin && isUsable(user)) await this.assertNotLastAdmin(user);
+    await this.patch(user._id, {
+      status: AccountStatus.Deleted, isActive: false, deletedAt: new Date(),
+      // Adresse impossible : l'ancienne redevient libre pour un nouveau compte.
+      email: `supprime-${String(user._id)}@safelens.invalid`, emailVerifiedAt: null, passwordHash: await UsersService.hash(randomBytes(32).toString('hex')),
+      totpSecret: '', totpEnabledAt: null, recoveryHashes: [], siteId: null, siteIds: [], requestNote: '',
+    });
   }
 
   async get(id: string): Promise<UserDocument> {
     const user = await this.findById(id);
-    if (!user) throw new NotFoundException('Utilisateur introuvable');
+    if (!user || user.status === AccountStatus.Deleted) throw new NotFoundException('Utilisateur introuvable');
     return user;
   }
 
@@ -92,7 +104,15 @@ export class UsersService {
     const user = await this.get(id);
     if (dto.isActive && user.status !== AccountStatus.Active) throw new BadRequestException('Validez la demande ou l’invitation avant d’activer ce compte.');
     if (user.role === Role.Admin && isUsable(user) && (dto.isActive === false || (dto.role && dto.role !== Role.Admin))) await this.assertNotLastAdmin(user);
-    const { siteId, siteIds, ...rest } = dto;
+    const { siteId, siteIds, email: wantedEmail, ...rest } = dto;
+    if (rest.fullName !== undefined) rest.fullName = rest.fullName.trim();
+    const email = wantedEmail?.trim().toLowerCase();
+    if (email && email !== user.email) {
+      if (user.status !== AccountStatus.Active) throw new BadRequestException('Pour corriger l’adresse, annulez cette invitation et recommencez.');
+      if (await this.findByEmail(email)) throw new ConflictException('Cet email existe déjà');
+      user.email = email;
+      user.emailVerifiedAt = null; // vérifiée au premier code reçu à cette adresse
+    }
     // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur, et Mongoose refuserait tout).
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) (user as any)[k] = v;
     const wanted = siteIds ?? (siteId ? [siteId] : undefined);
@@ -100,7 +120,10 @@ export class UsersService {
       user.siteIds = await this.checkSites(wanted);
       user.siteId = user.siteIds[0] ?? null;
     }
-    return user.save();
+    return user.save().catch((e) => {
+      if ((e as { code?: number }).code === 11000) throw new ConflictException('Cet email existe déjà');
+      throw e;
+    });
   }
 
   /** Sites existants et en nombre permis. */

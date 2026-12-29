@@ -86,6 +86,12 @@ export class NotificationsService {
     }
   }
 
+  /** Compte supprimé : ses notifications et son canal de téléphone disparaissent. */
+  async forget(userId: string): Promise<void> {
+    await this.notifications.deleteMany({ userId: new Types.ObjectId(userId) }).exec();
+    await this.phones.forget(userId);
+  }
+
   async markAllRead(userId: string): Promise<number> {
     const docs = await this.notifications.find({ userId: new Types.ObjectId(userId), readAt: null }).exec();
     for (const d of docs) {

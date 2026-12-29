@@ -10,6 +10,8 @@ export enum AccountStatus {
   /** Invité, n'a pas encore choisi son mot de passe. */
   Invited = 'invited',
   Rejected = 'rejected',
+  /** Compte supprimé : plus d'adresse ni d'accès, mais le nom reste dans les rapports déjà signés. */
+  Deleted = 'deleted',
 }
 
 @Schema({ timestamps: true })
@@ -42,6 +44,9 @@ export class User {
   /** Les comptes créés avant cette fonction sont actifs. */
   @Prop({ type: String, enum: AccountStatus, default: AccountStatus.Active, index: true })
   status: AccountStatus;
+
+  @Prop({ type: Date, default: null })
+  deletedAt: Date | null;
 
   @Prop({ type: Date, default: null })
   emailVerifiedAt: Date | null;

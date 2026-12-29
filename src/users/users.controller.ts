@@ -1,8 +1,8 @@
-import { Body, Controller, Get, Param, ParseEnumPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, ParseEnumPipe, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../common/decorators';
 import { Role } from '../common/role.enum';
-import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
+import { CreateUserDto } from './dto/user.dto';
 import { ThrottleService } from '../security/throttle.service';
 import { isUsable, toAdminResponse, userSiteIds } from './user.schema';
 import { UsersService } from './users.service';
@@ -37,10 +37,5 @@ export class UsersController {
   @Post()
   async create(@Body() dto: CreateUserDto) {
     return toAdminResponse(await this.users.create(dto));
-  }
-
-  @Patch(':id')
-  async update(@Param('id') id: string, @Body() dto: UpdateUserDto) {
-    return toAdminResponse(await this.users.update(id, dto));
   }
 }

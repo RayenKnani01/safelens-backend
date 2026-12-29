@@ -29,7 +29,8 @@ Optional, against a real database. It is **wiped**, so its name must contain `te
 | `POST /auth/password/forgot`, `/password/reset` | public | same answer whether the address has an account or not |
 | `POST /auth/invitation/accept` | public | `{email, code, password}` |
 | `GET/PATCH /auth/me`, `/me/password`, `/me/email`, `/me/totp/*`, `/me/sessions` | logged in | profile, authenticator app, connected devices |
-| `GET /users`, `PATCH /users/:id` | admin | accounts, roles, sites, activation |
+| `GET /users`, `PATCH /users/:id` | admin | accounts: name, address, language, role, sites, activation. A new address is announced to both addresses, and verified by the next code |
+| `GET /users/:id/departure`, `DELETE /users/:id {successorId?}` | admin | deletes an account for good. `departure` says what it holds. Open actions and inspections go to `successorId`; a permit in progress blocks. Sign-in, address and sessions disappear; the name stays in signed reports |
 | `POST /users/invite`, `/users/:id/approve · reject · unlock · logout · reset-totp` | admin | decisions and help |
 | `GET/PATCH /settings`, `POST /settings/test-mail` | admin | sign-up open or closed, accepted e-mail domains, sending test |
 

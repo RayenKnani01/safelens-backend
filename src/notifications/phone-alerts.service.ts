@@ -136,6 +136,12 @@ export class PhoneAlertsService {
     return new Set(docs.map((d) => String(d.userId)));
   }
 
+  /** Compte supprimé : le canal ne sert plus. */
+  async forget(userId: string): Promise<void> {
+    this.open.delete(userId);
+    await this.alerts.deleteMany({ userId: new Types.ObjectId(userId) }).exec();
+  }
+
   private find(userId: string) {
     return this.alerts.findOne({ userId: new Types.ObjectId(userId) }).exec();
   }

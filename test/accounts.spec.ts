@@ -299,14 +299,13 @@ describe('comptes, codes et sessions', () => {
       await http().post(`/users/${a.user.id}/invite`).set(h).expect(400);
     });
 
-    it('une invitation s’annule, un compte utilisé ne se supprime pas', async () => {
+    it('une invitation s’annule et disparaît tout à fait', async () => {
       const h = await admin();
       const a = (await http().post('/users/invite').set(h).send(INVITE)).body;
       const code = t.mail.code(INVITE.email);
       await http().delete(`/users/${a.user.id}`).set(h).expect(204);
       await http().post('/auth/invitation/accept').send({ email: INVITE.email, code, password: NEXT }).expect(400);
-      const u = await add('a@test.tn');
-      await http().delete(`/users/${u._id}`).set(h).expect(400);
+      expect(t.models.users.docs.some((u) => u.email === INVITE.email)).toBe(false);
     });
   });
 
@@ -448,6 +447,113 @@ describe('comptes, codes et sessions', () => {
       await http().patch(`/users/${me.id}`).set(h).send({ role: 'viewer' }).expect(200);
     });
 
+    it('modifie le nom, l’adresse, la langue et le rôle d’une autre personne', async () => {
+      const h = await admin();
+      const u = await add('sami@mail.com');
+      const phone = await signIn('sami@mail.com');
+      const reset = (await http().post('/auth/password/forgot').send({ email: 'sami@mail.com' }).expect(202)).body;
+      const code = t.mail.code('sami@mail.com');
+      const r = (await http().patch(`/users/${u._id}`).set(h).send({ fullName: '  Sami Trabelsi ', email: 'Sami.T@Mail.com', role: 'supervisor', language: 'ar' }).expect(200)).body;
+      expect(r).toMatchObject({ fullName: 'Sami Trabelsi', email: 'sami.t@mail.com', role: 'supervisor', language: 'ar', emailVerified: false });
+      // Les deux adresses sont prévenues, et un code envoyé à l'ancienne ne sert plus.
+      expect(t.mail.last('sami@mail.com').subject).toContain('بريدك');
+      expect(t.mail.last('sami.t@mail.com').text).toContain('sami.t@mail.com');
+      await http().post('/auth/password/reset').send({ challengeId: reset.challengeId, code, password: NEXT }).expect(400);
+      // Il reste connecté sur son téléphone, puis se connecte avec la nouvelle adresse et le même mot de passe.
+      await http().get('/auth/me').set(bearer(phone.accessToken)).expect(200).expect((x) => expect(x.body.email).toBe('sami.t@mail.com'));
+      await login('sami@mail.com').expect(401);
+      const s = await signIn('sami.t@mail.com');
+      await http().get('/auth/me').set(bearer(s.accessToken)).expect((x) => expect(x.body.emailVerified).toBe(true));
+    });
+
+    it('refuse une adresse prise ou invalide, et sa propre adresse sans code', async () => {
+      const h = await admin();
+      const u = await add('a@mail.com');
+      await add('b@mail.com');
+      await http().patch(`/users/${u._id}`).set(h).send({ email: 'B@mail.com' }).expect(409);
+      await http().patch(`/users/${u._id}`).set(h).send({ email: 'pas une adresse' }).expect(400);
+      await http().patch(`/users/${u._id}`).set(h).send({ fullName: 'A' }).expect(400);
+      expect(u.email).toBe('a@mail.com');
+      const me = (await http().get('/auth/me').set(h)).body;
+      await http().patch(`/users/${me.id}`).set(h).send({ email: 'autre@mail.com' }).expect(400);
+      await http().patch(`/users/${me.id}`).set(h).send({ email: 'admin@test.tn', fullName: 'Admin Deux' }).expect(200);
+      const i = (await http().post('/users/invite').set(h).send({ fullName: 'Leila', email: 'leila@mail.com', role: 'inspector' })).body;
+      await http().patch(`/users/${i.user.id}`).set(h).send({ email: 'leila2@mail.com' }).expect(400);
+    });
+
+    it('supprime un compte : plus d’accès, l’adresse est libre, le nom reste dans l’historique', async () => {
+      const h = await admin();
+      const u = await add('sami@mail.com', Role.Inspector, { fullName: 'Sami Trabelsi' });
+      const s = await signIn('sami@mail.com');
+      const inc = (await http().post('/incidents').set(bearer(s.accessToken)).send({ title: 'Fuite sur la pompe', type: 'leak', severity: 'high', submit: true })).body;
+      await t.models.phoneAlerts.create({ userId: u._id, topic: 'canal', enabled: true } as any);
+      await t.models.notifications.create({ userId: u._id, kind: 'action_assigned', title: 'x' } as any);
+      expect((await http().get(`/users/${u._id}/departure`).set(h).expect(200)).body).toMatchObject({ reports: 1, actions: 0, inspections: 0, schedules: 0, permits: [], ppe: 0 });
+      await http().delete(`/users/${u._id}`).set(h).expect(204);
+
+      await http().get('/auth/me').set(bearer(s.accessToken)).expect(401);
+      await login('sami@mail.com').expect(401);
+      expect((await http().get('/users').set(h)).body.map((x: any) => x.email)).toEqual(['admin@test.tn']);
+      const raw = JSON.stringify(t.models.users.docs.find((d) => String(d._id) === String(u._id)));
+      expect(raw).not.toContain('sami@mail.com');
+      for (const m of ['phoneAlerts', 'notifications', 'sessions', 'devices'] as const) expect(t.models[m].docs.filter((d: any) => String(d.userId) === String(u._id))).toHaveLength(0);
+      // Le rapport dit toujours qui l'a envoyé.
+      expect((await http().get(`/incidents/${inc.id}`).set(h).expect(200)).body.reporter.fullName).toBe('Sami Trabelsi');
+      // Deux fois : le compte n'existe plus. L'adresse, elle, peut resservir.
+      await http().delete(`/users/${u._id}`).set(h).expect(404);
+      await http().patch(`/users/${u._id}`).set(h).send({ fullName: 'Retour' }).expect(404);
+      await http().post('/users/invite').set(h).send({ fullName: 'Sami', email: 'sami@mail.com', role: 'inspector' }).expect(201);
+    });
+
+    it('le travail en cours passe à quelqu’un d’autre avant la suppression', async () => {
+      const h = await admin();
+      const [site, other] = [await t.models.sites.create({ name: 'Champ d’El Borma', code: 'EBM' } as any), await t.models.sites.create({ name: 'Champ de Sabria', code: 'SBR' } as any)];
+      const u = await add('sami@test.tn', Role.Inspector, { fullName: 'Sami', siteIds: [site._id] });
+      const near = await add('zied@test.tn', Role.Inspector, { fullName: 'Zied', siteIds: [site._id] });
+      const far = await add('amel@test.tn', Role.Supervisor, { fullName: 'Amel', siteIds: [other._id] });
+      const boss = await add('dir@test.tn', Role.Viewer);
+      const inc = await t.models.incidents.create({ title: 'x', siteId: site._id, reporterId: near._id } as any);
+      const open = await t.models.actions.create({ title: 'Poser un bac', incidentId: inc._id, assigneeId: u._id, createdBy: far._id, status: 'open', dueDate: new Date() } as any);
+      const done = await t.models.actions.create({ title: 'Déjà fait', incidentId: inc._id, assigneeId: u._id, createdBy: far._id, status: 'verified', dueDate: new Date() } as any);
+      const visit = await t.models.inspections.create({ title: 'Ronde', siteId: site._id, assigneeId: u._id, createdBy: far._id, status: 'planned', dueDate: new Date() } as any);
+      const every = await t.models.schedules.create({ siteId: site._id, assigneeId: u._id, createdBy: far._id, frequency: 'weekly', active: true } as any);
+
+      const d = (await http().get(`/users/${u._id}/departure`).set(h).expect(200)).body;
+      expect(d).toMatchObject({ actions: 1, inspections: 1, schedules: 1 });
+      expect(d.successors.map((x: any) => [x.fullName, x.sameSites])).toEqual([['Zied', true], ['Amel', false]]);
+      await http().delete(`/users/${u._id}`).set(h).expect(409);
+      await http().delete(`/users/${u._id}`).set(h).send({ successorId: String(boss._id) }).expect(409); // la direction ne fait pas d'inspection
+      await http().delete(`/users/${u._id}`).set(h).send({ successorId: String(u._id) }).expect(409);
+      expect(u.status).toBe('active');
+
+      await http().delete(`/users/${u._id}`).set(h).send({ successorId: String(near._id) }).expect(204);
+      for (const x of [open, visit, every]) expect(String(x.assigneeId)).toBe(String(near._id));
+      expect(open.history.at(-1)).toMatchObject({ event: 'reassigned', comment: 'Compte de Sami supprimé' });
+      expect(String(done.assigneeId)).toBe(String(u._id)); // ce qu'il a fait reste à son nom
+      const sent = t.models.notifications.docs.filter((n) => String(n.userId) === String(near._id));
+      expect(sent.map((n) => n.title)).toEqual(['Action à réaliser : Poser un bac', '1 inspection et 1 récurrence vous sont confiées']);
+    });
+
+    it('un permis en cours bloque la suppression', async () => {
+      const h = await admin();
+      const u = await add('sami@test.tn');
+      const p = await t.models.permits.create({ reference: 'PT-2026-0007', title: 'Soudure', holderId: u._id, requesterId: u._id, status: 'active', startedAt: new Date() } as any);
+      expect((await http().get(`/users/${u._id}/departure`).set(h)).body.permits).toEqual([{ id: String(p._id), reference: 'PT-2026-0007', title: 'Soudure' }]);
+      const r = await http().delete(`/users/${u._id}`).set(h).expect(409);
+      expect(r.body.message).toContain('PT-2026-0007');
+      p.status = 'closed';
+      await http().delete(`/users/${u._id}`).set(h).expect(204);
+    });
+
+    it('ne se supprime pas soi-même, et garde un administrateur', async () => {
+      const h = await admin();
+      const me = (await http().get('/auth/me').set(h)).body;
+      const second = await add('admin2@test.tn', Role.Admin);
+      await http().delete(`/users/${me.id}`).set(h).expect(400);
+      await http().delete(`/users/${second._id}`).set(h).expect(204);
+      await http().delete('/users/nimporte').set(h).expect(404);
+    });
+
     it('réserve la gestion des comptes à l’administrateur', async () => {
       const u = await add('a@test.tn', Role.HseManager);
       const h = bearer((await login('a@test.tn')).body.accessToken);
@@ -455,6 +561,8 @@ describe('comptes, codes et sessions', () => {
         await http().post(`/users/${path}`).set(h).send({}).expect(403);
       }
       await http().delete(`/users/${u._id}`).set(h).expect(403);
+      await http().patch(`/users/${u._id}`).set(h).send({ role: 'admin' }).expect(403);
+      await http().get(`/users/${u._id}/departure`).set(h).expect(403);
       await http().post('/settings/test-mail').set(h).send({ to: 'x@mail.com' }).expect(403);
     });
 
