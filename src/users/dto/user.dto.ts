@@ -30,6 +30,10 @@ export class UpdateUserDto {
   @IsOptional() @IsString() @Length(2, 120)
   fullName?: string;
 
+  /** Nouvelle adresse de connexion, pour une autre personne que soi. */
+  @IsOptional() @IsEmail({}, { message: 'Email invalide' }) @MaxLength(254)
+  email?: string;
+
   @ApiPropertyOptional({ enum: Role }) @IsOptional() @IsEnum(Role)
   role?: Role;
 

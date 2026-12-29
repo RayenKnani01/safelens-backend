@@ -71,6 +71,8 @@ import { PpeExportService } from '../src/ppe/ppe-export.service';
 import { PpeController } from '../src/ppe/ppe.controller';
 import { PpeIssue, PpeStock, PpeUnit } from '../src/ppe/ppe.schema';
 import { PpeService } from '../src/ppe/ppe.service';
+import { DeparturesController } from '../src/departures/departures.controller';
+import { DeparturesService } from '../src/departures/departures.service';
 import { AccountsController } from '../src/auth/accounts.controller';
 import { AccountsService } from '../src/auth/accounts.service';
 import { AuthCode } from '../src/auth/auth-code.schema';
@@ -252,11 +254,12 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       OfflineModule,
     ],
-    controllers: [HealthController, AuthController, AccountsController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       AuthService,
       AccountsService,
+      DeparturesService,
       CodesService,
       SessionsService,
       ThrottleService,

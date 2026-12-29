@@ -4,6 +4,7 @@ import { MailService } from '../mail/mail.service';
 import { templates } from '../mail/mail.templates';
 import { ThrottleService } from '../security/throttle.service';
 import { AccountStatus, toAdminResponse, UserDocument } from '../users/user.schema';
+import { UpdateUserDto } from '../users/dto/user.dto';
 import { UsersService } from '../users/users.service';
 import { CodesService, INVITE_DAYS } from './codes.service';
 import { randomToken } from './crypto';
@@ -74,10 +75,33 @@ export class AccountsService {
     return { user: toAdminResponse(await this.users.get(String(user._id))), sent, code: mailed ? null : code };
   }
 
-  async remove(id: string) {
-    const user = await this.users.get(id);
+  /** Nom, adresse, rôle, sites, activation. */
+  async update(adminId: string, id: string, dto: UpdateUserDto) {
+    const { email: old, status } = await this.users.get(id);
+    if (id === adminId && dto.email && dto.email.trim().toLowerCase() !== old) {
+      throw new BadRequestException('Changez votre propre adresse dans « Mon compte » : un code y vérifie la nouvelle.');
+    }
+    const user = await this.users.update(id, dto);
+    if (user.email !== old && status === AccountStatus.Active) {
+      // Un code déjà parti vers l'ancienne adresse ne doit plus rien ouvrir.
+      await this.codes.cancel({ userId: user._id });
+      await this.codes.cancel({ email: old });
+      await this.throttle.clear(ThrottleService.loginKey(old));
+      this.mail.post(old, templates.changed(user.language, 'email'));
+      this.mail.post(user.email, templates.newLogin(user.language, user.fullName, user.email, this.web()));
+    }
+    return toAdminResponse(user);
+  }
+
+  /** Ferme tous les accès d'un compte puis le supprime. Le travail en cours se transmet avant : voir DeparturesService. */
+  async remove(user: UserDocument) {
+    const email = user.email;
     await this.users.remove(user);
-    await this.codes.cancel({ email: user.email });
+    await this.sessions.closeAll(user._id);
+    await this.codes.cancel({ userId: user._id });
+    await this.codes.cancel({ email });
+    await this.throttle.clear(ThrottleService.loginKey(email));
+    await this.throttle.clear(`otp:${String(user._id)}`);
   }
 
   async unlock(id: string) {

@@ -141,6 +141,17 @@ export const templates = {
     return build(k, { subject: `${title} · SafeLens`, title, lines: [body] });
   },
 
+  /** L'administrateur a changé l'adresse : elle sert désormais à se connecter. */
+  newLogin(l: string | undefined, name: string, email: string, url: string): Mail {
+    const k = lang(l);
+    const t = {
+      fr: ['Votre adresse de connexion a changé', `Bonjour ${name}, connectez-vous maintenant à SafeLens avec ${email}. Votre mot de passe reste le même.`, 'Ouvrir SafeLens'],
+      en: ['Your sign-in address changed', `Hello ${name}, you now sign in to SafeLens with ${email}. Your password stays the same.`, 'Open SafeLens'],
+      ar: ['تغيّر عنوان تسجيل الدخول', `مرحبًا ${name}، سجّل الدخول إلى SafeLens الآن بالعنوان ${email}. كلمة المرور لم تتغير.`, 'فتح SafeLens'],
+    }[k];
+    return build(k, { subject: `${t[0]} · SafeLens`, title: t[0], lines: [t[1]], link: { url, label: t[2] } });
+  },
+
   test(): Mail {
     return build('fr', { subject: 'Test d’envoi · SafeLens', title: 'L’envoi d’e-mails fonctionne', lines: ['Les codes de vérification et les invitations partiront depuis cette adresse.'] });
   },
