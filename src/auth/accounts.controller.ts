@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { Role } from '../common/role.enum';
@@ -23,6 +23,12 @@ export class AccountsController {
   @Patch(':id')
   update(@CurrentUser() admin: AuthUser, @Param('id') id: string, @Body() dto: UpdateUserDto) {
     return this.accounts.update(admin.id, id, dto);
+  }
+
+  /** Photo déplacée ou pas la bonne personne : les initiales reviennent. */
+  @Delete(':id/photo')
+  removePhoto(@Param('id') id: string) {
+    return this.accounts.removePhoto(id);
   }
 
   @Post('invite')

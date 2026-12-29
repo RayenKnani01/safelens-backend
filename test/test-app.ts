@@ -23,6 +23,7 @@ import { IncidentsService } from '../src/incidents/incidents.service';
 import { setupApp } from '../src/setup';
 import { User } from '../src/users/user.schema';
 import { UsersController } from '../src/users/users.controller';
+import { ProfilePhotosService } from '../src/users/profile-photos.service';
 import { UsersService } from '../src/users/users.service';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
@@ -216,7 +217,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
   const models = {
     users: new FakeModel<User>(() => ({
       isActive: true, language: 'fr', siteId: null, siteIds: [], status: 'active', emailVerifiedAt: null, requestNote: '', lastLoginAt: null,
-      totpSecret: '', totpEnabledAt: null, totpLastStep: 0, recoveryHashes: [],
+      totpSecret: '', totpEnabledAt: null, totpLastStep: 0, recoveryHashes: [], photoKey: '',
     }) as unknown as Partial<User>),
     codes: new FakeModel<AuthCode>(),
     sessions: new FakeModel<Session>(),
@@ -257,6 +258,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
+      ProfilePhotosService,
       AuthService,
       AccountsService,
       DeparturesService,

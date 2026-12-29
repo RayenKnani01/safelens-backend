@@ -22,6 +22,7 @@ const AUTH_ACTIONS: Record<string, string> = {
   '/auth/password/reset': 'auth.password_reset',
   '/auth/invitation/accept': 'auth.invitation_accepted',
   '/auth/me': 'auth.profile',
+  '/auth/me/photo': 'auth.photo',
   '/auth/me/password': 'auth.password',
   '/auth/me/email/verify': 'auth.email',
   '/auth/me/totp/enable': 'auth.totp_enabled',
