@@ -48,7 +48,7 @@ export class NotificationsService {
         userId: new Types.ObjectId(id), kind: n.kind, title: n.title, body: n.body ?? '',
         incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
       })));
-      void this.phones.send(ids, n.kind); // en parallèle : l'action de l'utilisateur n'attend pas ntfy
+      void this.phones.send(ids, n.kind); // en parallèle : l'action de l'utilisateur n'attend pas les téléphones
     } catch (e) {
       this.log.warn(`Notification non enregistrée : ${(e as Error).message}`);
     }

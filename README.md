@@ -102,6 +102,19 @@ Models: NVIDIA FastConformer (CC-BY 4.0), converted for sherpa-onnx. Sources are
 dangerous work). Rules and sources (HSG250, OSHA 1910.146 and 1915.11, NIOSH) are in `src/permits/permit.catalog.ts`; ETAP must replace them with its own procedure
 before real use. `npm run seed:permits` adds four permits of the day for a demo.
 
+## Phone alerts, application closed
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /notifications/phone` | logged in | address of the alerts page, public key of this server, linked phones |
+| `POST /notifications/phone/devices` | logged in | links a phone with the subscription given by the page |
+| `DELETE /notifications/phone/devices/:id` | logged in | unlinks one of my phones |
+| `POST /notifications/phone/test` | logged in | rings my phones |
+
+Standard Web Push: free, no developer account, no other application. The phone owner adds our [alerts page](https://rayenknani01.github.io/safelens/)
+(branch `gh-pages` of the `safelens` repository) to the Home Screen, because Apple keeps native push for paid accounts. Messages are encrypted for that
+phone alone and hold no name, place or reference. The server only writes to Apple, Google, Mozilla and Microsoft. Its keys are created at first use and
+stay in the database (`pushkeys`): deleting them cuts every phone off. `ALERTS_PAGE=off` turns it all off.
+
 ## Emergency
 | Endpoint | Who | What |
 |---|---|---|
@@ -114,8 +127,8 @@ before real use. `npm run seed:permits` adds four permits of the day for a demo.
 | `GET /emergencies/sites`, `PATCH /emergencies/sites/:siteId` | managers | who is called and which phones ring; assembly point and site phone number |
 
 One emergency at a time per site: a second SOS joins the first one, and a real SOS ends a drill. People who have not answered are called again every
-2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top
-priority) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
+2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (Web Push, high
+priority, dropped after 15 minutes) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
 
 ## Weather
 | Endpoint | Who | What |

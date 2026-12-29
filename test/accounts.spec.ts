@@ -486,7 +486,7 @@ describe('comptes, codes et sessions', () => {
       const u = await add('sami@mail.com', Role.Inspector, { fullName: 'Sami Trabelsi' });
       const s = await signIn('sami@mail.com');
       const inc = (await http().post('/incidents').set(bearer(s.accessToken)).send({ title: 'Fuite sur la pompe', type: 'leak', severity: 'high', submit: true })).body;
-      await t.models.phoneAlerts.create({ userId: u._id, topic: 'canal', enabled: true } as any);
+      await t.models.pushDevices.create({ userId: u._id, endpoint: 'https://web.push.apple.com/x' } as any);
       await t.models.notifications.create({ userId: u._id, kind: 'action_assigned', title: 'x' } as any);
       expect((await http().get(`/users/${u._id}/departure`).set(h).expect(200)).body).toMatchObject({ reports: 1, actions: 0, inspections: 0, schedules: 0, permits: [], ppe: 0 });
       await http().delete(`/users/${u._id}`).set(h).expect(204);
@@ -496,7 +496,7 @@ describe('comptes, codes et sessions', () => {
       expect((await http().get('/users').set(h)).body.map((x: any) => x.email)).toEqual(['admin@test.tn']);
       const raw = JSON.stringify(t.models.users.docs.find((d) => String(d._id) === String(u._id)));
       expect(raw).not.toContain('sami@mail.com');
-      for (const m of ['phoneAlerts', 'notifications', 'sessions', 'devices'] as const) expect(t.models[m].docs.filter((d: any) => String(d.userId) === String(u._id))).toHaveLength(0);
+      for (const m of ['pushDevices', 'notifications', 'sessions', 'devices'] as const) expect(t.models[m].docs.filter((d: any) => String(d.userId) === String(u._id))).toHaveLength(0);
       // Le rapport dit toujours qui l'a envoyé.
       expect((await http().get(`/incidents/${inc.id}`).set(h).expect(200)).body.reporter.fullName).toBe('Sami Trabelsi');
       // Deux fois : le compte n'existe plus. L'adresse, elle, peut resservir.

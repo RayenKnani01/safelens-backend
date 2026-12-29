@@ -1,14 +1,46 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsDefined, IsOptional, IsString, Matches, MaxLength, Validate, ValidateNested, ValidatorConstraint, ValidatorConstraintInterface } from 'class-validator';
 import { AuthUser, CurrentUser } from '../common/decorators';
 import { NotificationsService } from './notifications.service';
 import { PhoneAlertsService } from './phone-alerts.service';
+import { isPushEndpoint } from './push-sender.service';
 
-class PhoneAlertDto {
+@ValidatorConstraint({ name: 'pushEndpoint' })
+class PushEndpoint implements ValidatorConstraintInterface {
+  validate = (v: unknown) => typeof v === 'string' && isPushEndpoint(v);
+  defaultMessage = () => "Cette adresse n'est pas celle d'un service d'alertes connu";
+}
+
+/** Clés de l'abonnement, en base64url : un point de la courbe P-256 (65 octets) et un secret (16 octets). */
+class PushKeysDto {
   @ApiProperty()
-  @IsBoolean()
-  enabled: boolean;
+  @Matches(/^B[A-Za-z0-9_-]{86}=?$/, { message: 'Clé du téléphone invalide' })
+  p256dh: string;
+
+  @ApiProperty()
+  @Matches(/^[A-Za-z0-9_-]{22}(==)?$/, { message: 'Clé du téléphone invalide' })
+  auth: string;
+}
+
+class PushDeviceDto {
+  @ApiProperty()
+  @MaxLength(1000)
+  @Validate(PushEndpoint)
+  endpoint: string;
+
+  @ApiProperty()
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => PushKeysDto)
+  keys: PushKeysDto;
+
+  @ApiPropertyOptional({ description: 'Modèle du téléphone' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
 }
 
 @ApiTags('notifications')
@@ -31,16 +63,22 @@ export class NotificationsController {
     this.phones.away(user.id);
   }
 
-  /** Alertes quand l'application est fermée : état et canal ntfy de l'utilisateur. */
+  /** Alertes quand l'application est fermée : page à ajouter à l'écran d'accueil et téléphones reliés. */
   @Get('phone')
   phone(@CurrentUser() user: AuthUser) {
     return this.phones.state(user.id);
   }
 
-  @Post('phone')
+  /** Relie un téléphone, avec l'abonnement donné par la page « Alertes ». */
+  @Post('phone/devices')
   @HttpCode(200)
-  setPhone(@CurrentUser() user: AuthUser, @Body() dto: PhoneAlertDto) {
-    return this.phones.setEnabled(user.id, dto.enabled);
+  linkPhone(@CurrentUser() user: AuthUser, @Body() dto: PushDeviceDto) {
+    return this.phones.link(user.id, dto);
+  }
+
+  @Delete('phone/devices/:id')
+  unlinkPhone(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.phones.unlink(user.id, id);
   }
 
   @Post('phone/test')

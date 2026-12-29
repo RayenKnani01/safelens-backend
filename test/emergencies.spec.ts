@@ -1,10 +1,10 @@
 import { INestApplication } from '@nestjs/common';
-import { createServer, Server } from 'http';
-import { AddressInfo } from 'net';
 import request from 'supertest';
 import { Role } from '../src/common/role.enum';
 import { EmergenciesService, MAX_REMINDERS, REMIND_EVERY_MS } from '../src/emergencies/emergencies.service';
+import { PushSender } from '../src/notifications/push-sender.service';
 import { UsersService } from '../src/users/users.service';
+import { FakePhone, FakePushService } from './fake-phone';
 import { createTestApp } from './test-app';
 
 const PASSWORD = 'Secret@2026';
@@ -13,8 +13,8 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0
 describe('Emergencies', () => {
   let app: INestApplication;
   let models: Awaited<ReturnType<typeof createTestApp>>['models'];
-  let ntfy: Server;
-  let rung: any[];
+  let phone: FakePhone;
+  let service: FakePushService;
   let site: any, other: any;
   const ids: Record<string, string> = {}, tokens: Record<string, string> = {};
   const http = () => request(app.getHttpServer());
@@ -25,14 +25,9 @@ describe('Emergencies', () => {
   const status = (e: any, who: string) => e.people.find((p: any) => p.user.id === ids[who])?.status;
 
   beforeEach(async () => {
-    rung = [];
-    ntfy = createServer((req, res) => {
-      let body = '';
-      req.on('data', (c) => (body += c)).on('end', () => { rung.push(JSON.parse(body)); res.end('{}'); });
-    });
-    await new Promise<void>((r) => ntfy.listen(0, '127.0.0.1', r));
-    process.env.NTFY_URL = `http://127.0.0.1:${(ntfy.address() as AddressInfo).port}`;
     ({ app, models } = await createTestApp());
+    phone = new FakePhone();
+    service = new FakePushService(app.get(PushSender), [phone]);
     const located = models.sites.docs.filter((s: any) => s.lat != null).sort((a: any, b: any) => a.lat - b.lat);
     [site, other] = [located[0], located[located.length - 1]]; // le plus au sud et le plus au nord
     for (const [name, role, sites] of [
@@ -44,11 +39,7 @@ describe('Emergencies', () => {
       tokens[name] = (await http().post('/auth/login').send({ email: `${name}@test.tn`, password: PASSWORD })).body.accessToken;
     }
   });
-  afterEach(async () => {
-    delete process.env.NTFY_URL;
-    await app.close();
-    await new Promise((r) => ntfy.close(r));
-  });
+  afterEach(() => app.close());
 
   it('warns the whole site with the position, and calls the roll', async () => {
     const e = await sos();
@@ -137,13 +128,12 @@ describe('Emergencies', () => {
   });
 
   it('rings the phone even if the app is open, without a name or a place', async () => {
-    await http().post('/notifications/phone').set(as('amira')).send({ enabled: true }).expect(200);
+    await http().post('/notifications/phone/devices').set(as('amira')).send(phone.subscription).expect(200);
     await http().get('/notifications?app=1').set(as('amira')).expect(200);
     await sos();
-    for (let i = 0; i < 100 && !rung.length; i++) await new Promise((r) => setTimeout(r, 10));
-    expect(rung).toHaveLength(1);
-    expect(rung[0]).toMatchObject({ title: 'URGENCE sur votre site', priority: 5, click: 'safelens://emergency', tags: ['rotating_light'] });
-    expect(JSON.stringify(rung[0])).not.toMatch(new RegExp(`sami|${site.name}|${site.lat}`));
+    await service.until(1);
+    expect(service.received[0]).toMatchObject({ title: 'URGENCE sur votre site', urgency: 'high', ttl: 900, navigate: expect.stringContaining('#o=emergency&') });
+    expect(JSON.stringify(service.received[0])).not.toMatch(new RegExp(`sami|${site.name}|${site.lat}`));
   });
 
   it('closes with a reason if someone is missing, and forgets where people were', async () => {
@@ -193,7 +183,7 @@ describe('Emergencies', () => {
   });
 
   it('prepares each site: who is called, which phones ring, assembly point and phone number', async () => {
-    await http().post('/notifications/phone').set(as('sami')).send({ enabled: true }).expect(200);
+    await http().post('/notifications/phone/devices').set(as('sami')).send(phone.subscription).expect(200);
     const mine = (await http().get('/emergencies/sites').set(as('karim')).expect(200)).body;
     expect(mine.map((s: any) => s.siteName)).toEqual([site.name]);
     expect(mine[0].people.map((p: any) => [p.user.fullName, p.reachable]).sort()).toEqual([['amira', false], ['karim', false], ['sami', true]]);

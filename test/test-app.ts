@@ -45,7 +45,8 @@ import { StatsService } from '../src/incidents/stats/stats.service';
 import { Notification } from '../src/notifications/notification.schema';
 import { NotificationsController } from '../src/notifications/notifications.controller';
 import { NotificationsService } from '../src/notifications/notifications.service';
-import { PhoneAlert } from '../src/notifications/phone-alert.schema';
+import { PushDevice, PushKeys } from '../src/notifications/push.schema';
+import { PushSender } from '../src/notifications/push-sender.service';
 import { PhoneAlertsService } from '../src/notifications/phone-alerts.service';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { AssistantController } from '../src/assistant/assistant.controller';
@@ -228,7 +229,8 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     counters: new FakeModel<Counter>(),
     sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
-    phoneAlerts: new FakeModel<PhoneAlert>({ enabled: true } as Partial<PhoneAlert>),
+    pushDevices: new FakeModel<PushDevice>({ name: '', goneAt: null } as Partial<PushDevice>),
+    pushKeys: new FakeModel<PushKeys>(),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
     checklists: new FakeModel<ChecklistTemplate>({ active: true } as Partial<ChecklistTemplate>),
     inspections: new FakeModel<Inspection>(() => ({
@@ -289,7 +291,9 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       IncidentsExportService,
       NotificationsService,
       PhoneAlertsService,
-      { provide: getModelToken(PhoneAlert.name), useValue: models.phoneAlerts },
+      PushSender,
+      { provide: getModelToken(PushDevice.name), useValue: models.pushDevices },
+      { provide: getModelToken(PushKeys.name), useValue: models.pushKeys },
       { provide: getModelToken(CorrectiveAction.name), useValue: models.actions },
       { provide: getModelToken(Notification.name), useValue: models.notifications },
       InspectionsService,
