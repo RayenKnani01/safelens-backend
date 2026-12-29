@@ -28,8 +28,14 @@ export class FakePushService {
   readonly received: Received[] = [];
   status = 201;
   text = '';
+  /** Coupures de réseau à venir, avant toute réponse. */
+  cuts = 0;
   constructor(sender: PushSender, private readonly phones: FakePhone[]) {
     sender.post = async (endpoint, headers, body) => {
+      if (this.cuts > 0) {
+        this.cuts--;
+        throw new TypeError('fetch failed');
+      }
       const phone = this.phones.find((p) => p.subscription.endpoint === endpoint);
       if (!phone) throw new Error(`Adresse inconnue : ${endpoint}`);
       const [, token, key] = /^vapid t=([^,]+), k=(.+)$/.exec(String(headers.Authorization))!;
@@ -46,7 +52,7 @@ export class FakePushService {
 
   /** Attend [n] messages, et vérifie qu'il n'en vient pas d'autre. */
   async until(n: number) {
-    for (let i = 0; i < 100 && this.received.length < n; i++) await new Promise((r) => setTimeout(r, 10));
+    for (let i = 0; i < 400 && this.received.length < n; i++) await new Promise((r) => setTimeout(r, 10));
     await new Promise((r) => setTimeout(r, 30));
     expect(this.received).toHaveLength(n);
   }

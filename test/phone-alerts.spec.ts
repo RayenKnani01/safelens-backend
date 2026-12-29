@@ -128,11 +128,22 @@ describe('Phone alerts (Web Push)', () => {
     expect((await link('supervisor', second)).body).toMatchObject({ enabled: true, devices: [{ gone: false }] }); // l'ancien disparaît
   });
 
+  it('tries again after a network cut', async () => {
+    await link('supervisor', iphone);
+    service.cuts = 2;
+    await notify('supervisor', NotificationKind.EmergencyDrill);
+    await service.until(1);
+    service.cuts = 3; // le réseau ne revient pas : l'essai le dit
+    expect((await http().post('/notifications/phone/test').set(as('supervisor'))).body).toEqual({ sent: false });
+    expect((await state('supervisor')).enabled).toBe(true);
+  });
+
   it('never breaks the action when the service fails', async () => {
     await link('supervisor', iphone);
     service.status = 500;
     await expect(notify('supervisor')).resolves.toBeUndefined();
-    await service.until(1);
+    await service.until(3); // trois essais, puis on renonce
+    await new Promise((r) => setTimeout(r, 100));
     expect((await http().get('/notifications').set(as('supervisor'))).body.unread).toBe(1);
     expect((await state('supervisor')).enabled).toBe(true); // une panne passagère ne délie rien
   });

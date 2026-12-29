@@ -33,6 +33,8 @@ export function isPushEndpoint(text: string): boolean {
   }
 }
 
+const RETRY_AFTER_MS = [300, 1500];
+
 /** Envoi « Web Push » : gratuit, sans compte de développeur, chiffré pour le seul téléphone visé. */
 @Injectable()
 export class PushSender {
@@ -60,7 +62,7 @@ export class PushSender {
       const r = generateRequestDetails({ endpoint: to.endpoint, keys: { p256dh: to.p256dh, auth: to.auth } }, payload, {
         vapidDetails: { subject: this.page, publicKey, privateKey }, TTL: m.ttl, urgency: m.urgent ? 'high' : 'normal', topic: m.topic, contentEncoding: 'aes128gcm',
       });
-      const res = await this.post(r.endpoint, r.headers as Record<string, string | number>, r.body as Buffer);
+      const res = await this.insist(r.endpoint, r.headers as Record<string, string | number>, r.body as Buffer);
       if (res.status >= 200 && res.status < 300) return 'sent';
       // 404, 410 : abonnement fermé. 403 VapidPkHashMismatch : abonnement fait pour les clés d'un autre serveur.
       if (res.status === 404 || res.status === 410 || /VapidPkHashMismatch/.test(res.text)) return 'gone';
@@ -72,11 +74,25 @@ export class PushSender {
     }
   }
 
+  /** Une connexion coupée ou un service débordé ne doit pas faire manquer une évacuation : trois essais en quelques secondes. */
+  private async insist(endpoint: string, headers: Record<string, string | number>, body: Buffer) {
+    for (let n = 0; ; n++) {
+      const last = n === RETRY_AFTER_MS.length;
+      try {
+        const res = await this.post(endpoint, headers, body);
+        if (last || (res.status !== 429 && res.status < 500)) return res;
+      } catch (e) {
+        if (last) throw e;
+      }
+      await new Promise((r) => setTimeout(r, RETRY_AFTER_MS[n]));
+    }
+  }
+
   /** Séparé pour les tests : tout le reste, chiffrement compris, y est réel. */
   async post(endpoint: string, headers: Record<string, string | number>, body: Buffer): Promise<{ status: number; text: string }> {
     const { 'Content-Length': _, ...rest } = headers; // calculé par fetch
     const res = await fetch(endpoint, {
-      method: 'POST', headers: rest as Record<string, string>, body: new Uint8Array(body), redirect: 'error', signal: AbortSignal.timeout(8000),
+      method: 'POST', headers: rest as Record<string, string>, body: new Uint8Array(body), redirect: 'error', signal: AbortSignal.timeout(6000),
     });
     return { status: res.status, text: await res.text().catch(() => '') };
   }
