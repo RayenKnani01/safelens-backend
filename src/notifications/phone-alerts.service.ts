@@ -14,7 +14,7 @@ type Group = 'critical' | 'incident' | 'action' | 'inspection' | 'handover' | 'p
 
 /**
  * Texte volontairement général : il passe par un service extérieur et s'affiche sur un écran verrouillé.
- * Ni nom, ni lieu, ni numéro : le détail se lit dans SafeLens.
+ * Ni nom, ni lieu, ni numéro : le détail se lit dans DerrickSafe.
  */
 const TITLES: Record<Group, Record<Lang, string>> = {
   critical: { fr: 'Incident critique signalé', ar: 'تم الإبلاغ عن حادث خطير', en: 'Critical incident reported' },
@@ -33,12 +33,12 @@ const TITLES: Record<Group, Record<Lang, string>> = {
   weather: { fr: 'Alerte météo sur votre site', ar: 'تنبيه جوي في موقعك', en: 'Weather alert on your site' },
   weatherPermit: { fr: 'Météo dangereuse pendant votre permis', ar: 'طقس خطر أثناء تصريح عملك', en: 'Dangerous weather during your permit' },
   weatherTest: { fr: 'ESSAI : alerte météo', ar: 'تجربة: تنبيه جوي', en: 'TEST: weather alert' },
-  test: { fr: 'SafeLens : les alertes marchent', ar: 'SafeLens: التنبيهات تعمل', en: 'SafeLens: alerts work' },
+  test: { fr: 'DerrickSafe : les alertes marchent', ar: 'DerrickSafe: التنبيهات تعمل', en: 'DerrickSafe: alerts work' },
 };
 const ANSWER: Record<Lang, string> = {
-  fr: 'Ouvrez SafeLens et dites si vous êtes en sécurité.', ar: 'افتح SafeLens وأخبرنا إن كنت في أمان.', en: 'Open SafeLens and say if you are safe.',
+  fr: 'Ouvrez DerrickSafe et dites si vous êtes en sécurité.', ar: 'افتح DerrickSafe وأخبرنا إن كنت في أمان.', en: 'Open DerrickSafe and say if you are safe.',
 };
-const OPEN: Record<Lang, string> = { fr: 'Ouvrez SafeLens pour voir le détail.', ar: 'افتح SafeLens لمعرفة التفاصيل.', en: 'Open SafeLens for the details.' };
+const OPEN: Record<Lang, string> = { fr: 'Ouvrez DerrickSafe pour voir le détail.', ar: 'افتح DerrickSafe لمعرفة التفاصيل.', en: 'Open DerrickSafe for the details.' };
 
 const URGENT = new Set<NotificationKind>([NotificationKind.PermitSuspended, NotificationKind.PermitExpired, NotificationKind.PermitExpiring, NotificationKind.PpeUnsafe]);
 
@@ -114,7 +114,7 @@ export class PhoneAlertsService {
     if (!this.server) return;
     const group = groupOf(kind);
     const emergency = group === 'emergency' || group === 'drill';
-    // Une urgence sonne toujours : le téléphone peut être posé, SafeLens ouvert.
+    // Une urgence sonne toujours : le téléphone peut être posé, DerrickSafe ouvert.
     const closed = emergency ? userIds : userIds.filter((id) => Date.now() - (this.open.get(id) ?? 0) > OPEN_FOR_MS);
     await Promise.all(
       closed.map(async (id) => {
@@ -129,7 +129,7 @@ export class PhoneAlertsService {
     );
   }
 
-  /** Parmi ces personnes, celles dont le téléphone sonne même SafeLens fermé. */
+  /** Parmi ces personnes, celles dont le téléphone sonne même DerrickSafe fermé. */
   async enabledAmong(userIds: string[]): Promise<Set<string>> {
     if (!this.server || !userIds.length) return new Set();
     const docs = await this.alerts.find({ userId: { $in: userIds.map((id) => new Types.ObjectId(id)) }, enabled: true }).exec();

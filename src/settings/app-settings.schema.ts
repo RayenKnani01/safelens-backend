@@ -21,7 +21,7 @@ export class AppSettings {
   @Prop({ type: [String], default: [] })
   allowedEmailDomains: string[];
 
-  /** Rafales (km/h) au-delà desquelles SafeLens déconseille le levage et le travail en hauteur. */
+  /** Rafales (km/h) au-delà desquelles DerrickSafe déconseille le levage et le travail en hauteur. */
   @Prop({ default: DEFAULT_WIND_LIMIT, min: 20, max: 72 })
   windLimit: number;
 }

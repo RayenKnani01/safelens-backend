@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import PDFDocument from 'pdfkit';
 import * as QRCode from 'qrcode';
 import { AuthUser } from '../common/decorators';
-import { BRAND, fmtDate, INK, latin, MUTED, PdfSheet } from '../common/pdf-sheet';
+import { fmtDate, INK, latin, MUTED, PdfSheet } from '../common/pdf-sheet';
 import { ruleOf } from './permit.catalog';
 import { PermitStatus as S } from './permit.schema';
 import { PermitsService } from './permits.service';
@@ -14,7 +14,7 @@ export const PERMIT_STATUS_LABELS: Record<S, string> = {
 };
 const COLOR: Record<S, string> = {
   requested: '#B27700', hse_review: '#B27700', approved: '#2563C9', active: '#1F8A5B', suspended: '#C2261A', expired: '#C2261A',
-  handed_back: '#6B46C1', closed: '#4A5568', rejected: '#C2261A', cancelled: '#4A5568',
+  handed_back: '#1B6A7D', closed: '#4A5568', rejected: '#C2261A', cancelled: '#4A5568',
 };
 const EVENTS: Record<string, string> = {
   requested: 'Demandé', supervisor_signed: 'Signé par le superviseur', hse_signed: 'Signé par le responsable HSE', rejected: 'Refusé', cancelled: 'Annulé', rescheduled: 'Déplacé',
@@ -34,16 +34,13 @@ export class PermitPdfService extends PdfSheet {
   async render(user: AuthUser, id: string): Promise<{ buffer: Buffer; filename: string }> {
     const p = await this.permits.get(user, id);
     const rule = ruleOf(p.type);
-    const pdf = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `${p.reference} - ${latin(p.title)}`, Author: 'SafeLens - ETAP' } });
+    const pdf = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `${p.reference} - ${latin(p.title)}`, Author: 'DerrickSafe - ETAP' } });
     const chunks: Buffer[] = [];
     pdf.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((resolve) => pdf.on('end', () => resolve(Buffer.concat(chunks))));
     const W = pdf.page.width - 96;
 
-    pdf.rect(0, 0, pdf.page.width, 92).fill(BRAND);
-    pdf.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(20).text(`Permis de travail : ${latin(rule.label.toLowerCase())}`, 48, 26, { width: W });
-    pdf.font('Helvetica').fontSize(10).text(`SafeLens · ETAP · ${p.reference}`, 48, 56);
-    pdf.text(`Édité le ${fmtDate(new Date())}`, 48, 56, { width: W, align: 'right' });
+    this.banner(pdf, `Permis de travail : ${latin(rule.label.toLowerCase())}`, p.reference, `Édité le ${fmtDate(new Date())}`);
 
     // QR code en haut à droite
     const qr = 92, qx = pdf.page.width - 48 - qr;
@@ -97,7 +94,7 @@ export class PermitPdfService extends PdfSheet {
     for (const e of p.events) {
       this.room(pdf, 16);
       pdf.fillColor(INK).font('Helvetica').fontSize(9.5)
-        .text(`${fmtDate(e.at)} - ${latin(EVENTS[e.event] ?? e.event)} - ${latin(e.by?.fullName) || 'SafeLens'}${e.comment ? ` : ${latin(e.comment)}` : ''}`, 48, pdf.y, { width: W });
+        .text(`${fmtDate(e.at)} - ${latin(EVENTS[e.event] ?? e.event)} - ${latin(e.by?.fullName) || 'DerrickSafe'}${e.comment ? ` : ${latin(e.comment)}` : ''}`, 48, pdf.y, { width: W });
     }
     if (p.status === S.HandedBack || p.status === S.Closed) {
       this.section(pdf, 'Remise en état');

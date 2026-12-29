@@ -1,5 +1,5 @@
 /**
- * Règles du permis de travail, écrites pour SafeLens à partir de guides publics :
+ * Règles du permis de travail, écrites pour DerrickSafe à partir de guides publics :
  *  - HSE (Royaume-Uni), HSG250 « Guidance on permit-to-work systems » : affichage, suspension, travaux simultanés, restitution ;
  *  - OSHA 29 CFR 1910.146 : atmosphère dangereuse hors de 19,5–23,5 % d'oxygène, ou gaz inflammable au-dessus de 10 % de la LIE ;
  *  - OSHA 29 CFR 1915.11 : 22 % d'oxygène au maximum pour un travail à chaud ;

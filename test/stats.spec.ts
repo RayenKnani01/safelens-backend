@@ -77,7 +77,7 @@ describe('HSE indicators, Excel export and escalation', () => {
 
     const r = await http().get('/incidents/export.xlsx?severity=high').set(as('supervisor')).buffer(true).parse(binary).expect(200);
     expect(r.headers['content-type']).toContain('spreadsheetml');
-    expect(r.headers['content-disposition']).toMatch(/safelens-incidents-\d{4}-\d{2}-\d{2}\.xlsx/);
+    expect(r.headers['content-disposition']).toMatch(/derricksafe-incidents-\d{4}-\d{2}-\d{2}\.xlsx/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(r.body);
     const ws = wb.getWorksheet('Incidents')!;

@@ -1,6 +1,14 @@
-export const BRAND = '#5B3FD9';
-export const INK = '#1C1B29';
-export const MUTED = '#6B6A80';
+export const BRAND = '#0B3C49';
+export const ORANGE = '#FF6B1A';
+export const INK = '#10262D';
+export const MUTED = '#556A70';
+
+/** Symbole du logo, version blanche : mêmes tracés que le fichier d'origine (grille de 512). */
+const SYMBOL: { color: string; width: number; d: string }[] = [
+  { color: ORANGE, width: 26, d: 'M92 338H208L232 290L268 392L294 338H420' },
+  { color: '#FFFFFF', width: 32, d: 'M256 40L436 98V256C436 366 364 438 256 478C148 438 76 366 76 256V98Z' },
+  ...['M222 126H290', 'M238 126L176 296', 'M274 126L336 296', 'M219 178H293', 'M200 236H312'].map((d) => ({ color: '#FFFFFF', width: 26, d })),
+];
 
 /** Helvetica (polices PDF standard) : caractères latins seulement. */
 export const latin = (s: string | null | undefined) =>
@@ -12,6 +20,20 @@ export const fmtDay = (d?: Date | string | null) => (d ? new Date(d).toLocaleDat
 
 /** Éléments communs aux fiches PDF (incident, permis de travail). */
 export abstract class PdfSheet {
+  /** Bandeau du haut : symbole, titre, référence et date. */
+  protected banner(pdf: PDFKit.PDFDocument, title: string, reference: string, edited: string) {
+    pdf.rect(0, 0, pdf.page.width, 92).fill(BRAND);
+    pdf.save().translate(40, 14).scale(64 / 512).lineCap('round').lineJoin('round');
+    for (const s of SYMBOL) pdf.path(s.d).lineWidth(s.width).strokeColor(s.color).stroke();
+    pdf.restore();
+    const x = 112, w = pdf.page.width - 48 - x;
+    pdf.fillColor('#FFFFFF').font('Helvetica-Bold');
+    for (let size = 20; size >= 12 && pdf.fontSize(size).widthOfString(title) > w; size--); // un titre long rapetisse au lieu de passer à la ligne
+    pdf.text(title, x, 26, { lineBreak: false });
+    pdf.font('Helvetica').fontSize(10).text(`DerrickSafe · ETAP · ${reference}`, x, 55, { lineBreak: false });
+    pdf.text(edited, x, 55, { width: w, align: 'right' });
+  }
+
   protected room(pdf: PDFKit.PDFDocument, h: number) {
     if (pdf.y + h > pdf.page.height - 60) pdf.addPage();
   }
@@ -22,7 +44,7 @@ export abstract class PdfSheet {
     pdf.x = 48;
     pdf.fillColor(BRAND).font('Helvetica-Bold').fontSize(12).text(title.toUpperCase(), { characterSpacing: 0.5 });
     const y = pdf.y + 2;
-    pdf.moveTo(48, y).lineTo(pdf.page.width - 48, y).lineWidth(0.8).strokeColor('#DDDAF0').stroke();
+    pdf.moveTo(48, y).lineTo(pdf.page.width - 48, y).lineWidth(0.8).strokeColor('#D3E1E4').stroke();
     pdf.y = y + 6;
   }
 
@@ -65,13 +87,13 @@ export abstract class PdfSheet {
     const h = Math.max(...cells.map((c, k) => pdf.heightOfString(c, { width: widths[k] - 8 }))) + 8;
     this.room(pdf, h);
     const y = pdf.y;
-    if (header) pdf.rect(48, y, widths.reduce((a, b) => a + b, 0), h).fill('#F1EEFD');
+    if (header) pdf.rect(48, y, widths.reduce((a, b) => a + b, 0), h).fill('#E8F1F3');
     let x = 48;
     cells.forEach((c, k) => {
       pdf.fillColor(INK).text(c, x + 4, y + 4, { width: widths[k] - 8 });
       x += widths[k];
     });
-    pdf.moveTo(48, y + h).lineTo(x, y + h).lineWidth(0.4).strokeColor('#E4E1F2').stroke();
+    pdf.moveTo(48, y + h).lineTo(x, y + h).lineWidth(0.4).strokeColor('#DEE8EA').stroke();
     pdf.y = y + h;
     pdf.x = 48;
   }
@@ -84,7 +106,7 @@ export abstract class PdfSheet {
       const bottom = pdf.page.height - 30;
       pdf.page.margins.bottom = 0;
       pdf.fillColor(MUTED).font('Helvetica').fontSize(8)
-        .text(`${reference} · Document généré par SafeLens · page ${n + 1}/${range.count}`, 48, bottom, { width: W, align: 'center', lineBreak: false });
+        .text(`${reference} · Document généré par DerrickSafe · page ${n + 1}/${range.count}`, 48, bottom, { width: W, align: 'center', lineBreak: false });
     }
   }
 }

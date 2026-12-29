@@ -8,7 +8,7 @@ import { Severity } from '../incident.enums';
 import { ACTION_STATUS_LABELS, DETECTION_LABELS, SEVERITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../labels';
 import { IncidentsService } from '../incidents.service';
 import { MediaKind } from '../media/media.types';
-import { BRAND, fmtDate, fmtDay, INK, latin, MUTED, PdfSheet } from '../../common/pdf-sheet';
+import { fmtDate, fmtDay, INK, latin, MUTED, PdfSheet } from '../../common/pdf-sheet';
 
 const TYPE = TYPE_LABELS;
 const SEVERITY = SEVERITY_LABELS;
@@ -34,17 +34,14 @@ export class IncidentPdfService extends PdfSheet {
     const i = this.incidents.toResponse(doc, await this.incidents.lookupUsers([doc]), user);
     const actions = await this.actions.toResponses(await this.actions.forIncident(doc._id), user);
 
-    const pdf = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `${i.reference} - ${latin(i.title)}`, Author: 'SafeLens - ETAP' } });
+    const pdf = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `${i.reference} - ${latin(i.title)}`, Author: 'DerrickSafe - ETAP' } });
     const chunks: Buffer[] = [];
     pdf.on('data', (c: Buffer) => chunks.push(c));
     const done = new Promise<Buffer>((resolve) => pdf.on('end', () => resolve(Buffer.concat(chunks))));
     const W = pdf.page.width - 96;
 
     // En-tête
-    pdf.rect(0, 0, pdf.page.width, 92).fill(BRAND);
-    pdf.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(20).text("Fiche d'incident HSE", 48, 26);
-    pdf.font('Helvetica').fontSize(10).text(`SafeLens · ETAP · ${i.reference}`, 48, 54);
-    pdf.text(`Éditée le ${fmtDate(new Date())}`, 48, 54, { width: W, align: 'right' });
+    this.banner(pdf, "Fiche d'incident HSE", i.reference, `Éditée le ${fmtDate(new Date())}`);
     pdf.y = 112;
 
     pdf.fillColor(INK).font('Helvetica-Bold').fontSize(16).text(latin(i.title) || '(sans titre)', 48, pdf.y, { width: W });
@@ -102,7 +99,7 @@ export class IncidentPdfService extends PdfSheet {
         } catch (e) {
           this.log.warn(`Photo illisible pour le PDF : ${(e as Error).message}`);
         }
-        pdf.rect(48 + col * (w + 12), y, w, h).lineWidth(0.5).strokeColor('#DDDAF0').stroke();
+        pdf.rect(48 + col * (w + 12), y, w, h).lineWidth(0.5).strokeColor('#D3E1E4').stroke();
         col = 1 - col;
         if (col === 0) pdf.y = y + h + 10;
         else pdf.y = y;

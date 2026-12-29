@@ -71,7 +71,7 @@ describe('Phone alerts (ntfy)', () => {
     const { topic } = (await http().post('/notifications/phone').set(as('supervisor')).send({ enabled: true })).body;
     await notify('supervisor');
     await until(1);
-    expect(received[0]).toEqual({ topic, title: 'Un signalement vous concerne', message: 'Ouvrez SafeLens pour voir le détail.', priority: 4, click: 'safelens://alerts' });
+    expect(received[0]).toEqual({ topic, title: 'Un signalement vous concerne', message: 'Ouvrez DerrickSafe pour voir le détail.', priority: 4, click: 'safelens://alerts' });
     expect(JSON.stringify(received)).not.toMatch(/Borma|INC-|Sami/);
     await notify('supervisor', NotificationKind.IncidentCritical);
     await until(2);
@@ -93,7 +93,7 @@ describe('Phone alerts (ntfy)', () => {
     await http().post('/notifications/phone').set(as('inspector')).send({ enabled: true });
     await app.get(UsersService)['users'].findById(ids.inspector).exec().then(async (u: any) => { u.language = 'en'; await u.save(); });
     expect((await http().post('/notifications/phone/test').set(as('inspector')).expect(200)).body).toEqual({ sent: true });
-    expect(received[0].title).toBe('SafeLens: alerts work');
+    expect(received[0].title).toBe('DerrickSafe: alerts work');
 
     expect((await http().post('/notifications/phone').set(as('inspector')).send({ enabled: false }).expect(200)).body).toMatchObject({ enabled: false, topic: null });
     await notify('inspector');

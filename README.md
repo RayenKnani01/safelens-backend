@@ -1,5 +1,5 @@
-# SafeLens Backend
-NestJS + MongoDB (Atlas) API for SafeLens — HSE inspection platform, ETAP PFE.
+# DerrickSafe Backend
+NestJS + MongoDB (Atlas) API for DerrickSafe — HSE inspection platform, ETAP PFE.
 
 ## 1. Create the free database (once)
 1. Sign up at **cloud.mongodb.com** → create a **free M0** cluster.

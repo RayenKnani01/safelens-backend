@@ -58,7 +58,7 @@ async function main() {
   const transport = createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user, pass }, connectionTimeout: 15_000 });
   try {
     await transport.verify();
-    await transport.sendMail({ from: `SafeLens <${user}>`, to: user, subject: 'SafeLens : envoi prêt', text: 'Les codes et les invitations partiront de cette adresse.' });
+    await transport.sendMail({ from: `DerrickSafe <${user}>`, to: user, subject: 'DerrickSafe : envoi prêt', text: 'Les codes et les invitations partiront de cette adresse.' });
   } catch (e) {
     throw new Error(e.code === 'EAUTH' ? 'Gmail refuse cette adresse ou ce mot de passe. Créez un nouveau mot de passe d’application.' : `Gmail injoignable : ${e.message}`);
   }

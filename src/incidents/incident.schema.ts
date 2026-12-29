@@ -150,7 +150,7 @@ export class AiDraft {
   acceptedFields: string[];
 }
 
-/** Météo au moment et à l'endroit du signalement (Open-Meteo), avec les niveaux de SafeLens de 0 à 3. */
+/** Météo au moment et à l'endroit du signalement (Open-Meteo), avec les niveaux de DerrickSafe de 0 à 3. */
 @Schema({ _id: false })
 export class IncidentWeather {
   @Prop({ type: Date, required: true }) at: Date;

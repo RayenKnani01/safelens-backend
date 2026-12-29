@@ -1,5 +1,5 @@
 /**
- * Règles météo de SafeLens, tirées de guides publics :
+ * Règles météo de DerrickSafe, tirées de guides publics :
  *  - chaleur : NIOSH 2017-127 « Heat stress: work schedules » (minutes de travail et de repos par heure, température corrigée du soleil et
  *    de l'humidité), confirmé par l'indice de chaleur d'OSHA « Using the heat index » ; eau : un verre (25 cl) toutes les 15 à 20 minutes (NIOSH).
  *    Les deux doivent être d'accord : le tableau NIOSH seul, fait pour les grosses chaleurs, alerterait dès 26 °C par temps humide ;
