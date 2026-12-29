@@ -59,6 +59,7 @@ export class IncidentPdfService extends PdfSheet {
       ["Date de l'incident", fmtDate(i.occurredAt)], ['Déclarant', latin(i.reporter?.fullName) || '-'],
       ['Position GPS', i.location ? `${i.location.lat.toFixed(5)}, ${i.location.lng.toFixed(5)}` : '-'],
       ['Créé le', fmtDate(i.createdAt)],
+      ...(i.weather ? [['Météo à ce moment', `${Math.round(i.weather.temp)} °C, rafales de ${Math.round(i.weather.gust)} km/h`]] as [string, string][] : []),
     ];
     this.grid(pdf, facts, W);
 

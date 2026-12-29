@@ -114,6 +114,25 @@ One emergency at a time per site: a second SOS joins the first one, and a real S
 2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top
 priority) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
 
+## Weather
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /weather` | all | every site: now, and the worst of each of the next 5 days |
+| `GET /weather/sites/:id` | all | hour by hour, minutes of work per hour, permits the weather gets in the way of |
+| `GET /weather/check?siteId&type&from&to` | all | dangers during a job and a safer time. `known: false` beyond the forecast |
+| `GET /weather/heat?months&siteId` | all (inspectors: their own reports) | reports per 100 days by the highest temperature of the day |
+| `GET /weather/alerts` | all | alerts already sent |
+| `POST /weather/replay {day}`, `DELETE` | admin, HSE | plays a real past day for an hour, to see the alerts out of season. Everything is marked `ESSAI` |
+| `POST /permits/:id/reschedule {startAt, endAt, comment?}` | requester before any signature; then supervisor of the site or HSE, never the requester or the holder | HSE signs again if a supervisor moves the most dangerous work |
+
+Forecasts come from [Open-Meteo](https://open-meteo.com) (free without an account for non-commercial use, 10,000 calls a day, data CC BY 4.0; dust from CAMS),
+once every 30 minutes for all sites. `WEATHER=off` turns it off. The team of a site is told 3 hours before level 2 or 3, once per day, danger and level; at night only
+for level 3. A level 2 wind only goes to supervisors, HSE and people with a permit it stops. Each report keeps the weather of its place and hour, filled in later if the network was down.
+
+Limits and sources are in `src/weather/weather.rules.ts`: NIOSH 2017-127 for heat (work and rest minutes), confirmed by the OSHA heat index, EN 280 (45 km/h, adjustable) and CNAM R406 (72 km/h) for
+wind, dust turned into visibility (D'Almeida 1986) with the WMO/UNDRR sandstorm thresholds, simplified. **They are guides based on a forecast, not a measurement on
+site**: the limit of the machine and the site manager come first, and ETAP must confirm them before real use.
+
 **PPE stock** (`/ppe`): quantity per site and size, requests, hand-over with confirmation, returns, and one-by-one gear (harness, gas detector,
 breathing set) that cannot be handed over once its check is overdue. Stock and its history are written in one atomic update. The order list compares
 the last 90 days of hand-overs with what is left; missing-PPE reports (AI detections and text) are shown next to the stock. Life and check intervals
@@ -131,6 +150,7 @@ src/
   transcription/ client of the Whisper service
   permits/     permit-to-work rules, workflow, PDF
   emergencies/ SOS, roll call, drills
+  weather/     forecast per site, alerts, safer times
   sites/       site schema
   database/    seed script + demo data
 test/          API tests (in-memory models, `test-app.ts`) + optional real-MongoDB test

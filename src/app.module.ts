@@ -16,6 +16,7 @@ import { PermitsModule } from './permits/permits.module';
 import { PpeModule } from './ppe/ppe.module';
 import { SettingsModule } from './settings/settings.module';
 import { SitesModule } from './sites/sites.module';
+import { WeatherAlertsModule } from './weather/weather-alerts.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     PpeModule,
     OfflineModule,
     EmergenciesModule,
+    WeatherAlertsModule,
     AssistantModule,
     AuditModule,
   ],

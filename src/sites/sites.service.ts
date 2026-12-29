@@ -99,6 +99,11 @@ export class SitesService implements OnApplicationBootstrap {
     return best && !tie ? best.site : null;
   }
 
+  async position(id: string): Promise<{ lat: number; lng: number } | null> {
+    const d = (await this.sites.findById(id).exec()) as any;
+    return d?.lat != null && d?.lng != null ? { lat: d.lat, lng: d.lng } : null;
+  }
+
   async emergencyInfo(id: string): Promise<{ assemblyPoint: string; emergencyPhone: string }> {
     const d = (await this.sites.findById(id).exec()) as any;
     return { assemblyPoint: d?.assemblyPoint ?? '', emergencyPhone: d?.emergencyPhone ?? '' };

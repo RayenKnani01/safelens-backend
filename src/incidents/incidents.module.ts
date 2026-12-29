@@ -19,6 +19,7 @@ import { AiDraftService } from './ai/ai-draft.service';
 import { AiClientService } from '../ai/ai-client.service';
 import { MediaService } from './media/media.service';
 import { StorageService } from '../storage/storage.service';
+import { WeatherModule } from '../weather/weather.module';
 import { TranscriptionService } from '../transcription/transcription.service';
 
 @Module({
@@ -26,6 +27,7 @@ import { TranscriptionService } from '../transcription/transcription.service';
     SitesModule,
     UsersModule,
     NotificationsModule,
+    WeatherModule,
     MongooseModule.forFeature([
       { name: Incident.name, schema: IncidentSchema },
       { name: Counter.name, schema: CounterSchema },
