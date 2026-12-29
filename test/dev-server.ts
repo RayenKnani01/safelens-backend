@@ -1,5 +1,6 @@
 // API réelle avec une base en mémoire (sans MongoDB) — pour développer le web/mobile hors ligne.
 // npm run start:mem   (données perdues à l'arrêt)
+import { ConfigService } from '@nestjs/config';
 import { Types } from 'mongoose';
 import { Role } from '../src/common/role.enum';
 import { DEMO_PASSWORD, DEMO_USERS, seedDemoIncidents } from '../src/database/demo-data';
@@ -11,6 +12,7 @@ import { PermitsService } from '../src/permits/permits.service';
 import { PpeService } from '../src/ppe/ppe.service';
 import { UsersService } from '../src/users/users.service';
 import { WeatherAlertsService } from '../src/weather/weather-alerts.service';
+import { OpenMeteoClient } from '../src/weather/open-meteo.client';
 import { dayOf } from '../src/weather/weather.rules';
 import { createTestApp } from './test-app';
 
@@ -25,6 +27,11 @@ import { createTestApp } from './test-app';
     return { temp: Math.round((17 + 6 * south + noon * (9 + 11 * south) - (d > 2 ? 6 : 0)) * 10) / 10, humidity: Math.round(55 - 43 * south), cloud: 5, wind: windy ? 34 : 14, gust: windy ? 62 : sand ? 52 : 24, dust: sand ? 400 + 500 * south : 40 };
   };
   weather.maxOf = (p, day) => 20 + Math.max(0, 36 - p.lat) * 2 + 14 * Math.sin(((Number(day.slice(5, 7)) - 4) / 12) * 2 * Math.PI);
+  // WEATHER=real : la vraie météo d'Open-Meteo à la place.
+  if (process.env.WEATHER === 'real') {
+    const real = new OpenMeteoClient(new ConfigService());
+    Object.assign(weather, { forecast: real.forecast.bind(real), past: real.past.bind(real), pastDays: real.pastDays.bind(real) });
+  }
   // Les e-mails s'affichent ici au lieu de partir.
   const send = mail.send.bind(mail);
   mail.send = async (to, m) => {

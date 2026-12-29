@@ -206,6 +206,6 @@ export function adviceText(e: Episode): string {
     return `Jusqu’à ${n(e.peak)} °C. Par heure : ${e.work} min de travail, ${60 - e.work} min de pause à l’ombre. ${water}`;
   }
   if (e.hazard === 'wind') return `Rafales jusqu’à ${n(e.peak)} km/h. Pas de levage ni de travail en hauteur.${e.level === 3 ? ' Arrimez ce qui peut s’envoler, éloignez-vous des échafaudages.' : ''}`;
-  return `Visibilité jusqu’à ${n(e.peak)} km. Masque et lunettes fermées.${e.storm ? ' Pas de levage ni de travail en hauteur, roulez au pas.' : ''}${e.level === 3 ? ' Restez à l’abri si possible.' : ''}`;
+  return `Visibilité réduite à ${n(e.peak)} km. Masque et lunettes fermées.${e.storm ? ' Pas de levage ni de travail en hauteur, roulez au pas.' : ''}${e.level === 3 ? ' Restez à l’abri si possible.' : ''}`;
 }
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
