@@ -322,22 +322,22 @@ export class IncidentsService {
   // ---------- météo ----------
 
   /** Note la météo du lieu et de l'heure du signalement. Ne fait jamais échouer l'appelant ; reprise plus tard sans réseau. */
-  async keepWeather(d: Pick<IncidentDocument, '_id' | 'location' | 'siteId' | 'occurredAt'>): Promise<boolean> {
-    if (!this.weather.enabled) return false;
+  async keepWeather(d: Pick<IncidentDocument, '_id' | 'location' | 'siteId' | 'occurredAt'>): Promise<'kept' | 'none' | 'failed'> {
+    if (!this.weather.enabled) return 'none';
     try {
       const c = d.location?.coordinates;
       const site = c?.length === 2 ? null : d.siteId ? (await this.sites.position(String(d.siteId))) : null;
       const point = c?.length === 2 ? { lng: c[0], lat: c[1] } : site;
-      if (!point) return false;
+      if (!point) return 'none';
       const w = await this.weather.at(point, new Date(d.occurredAt));
       // Mise à jour ciblée : le rapport peut être modifié au même moment. Un déplacement entre-temps annule cette météo.
       const same = { _id: d._id, occurredAt: d.occurredAt, siteId: d.siteId ?? null };
       if (w) await this.incidents.updateOne(same, { $set: { weather: w } }).exec();
       else await this.incidents.updateOne(same, { $inc: { weatherTries: 1 } }).exec();
-      return !!w;
+      return w ? 'kept' : 'none';
     } catch (e) {
       this.log.warn(`Météo du signalement non reçue : ${(e as Error).message}`);
-      return false;
+      return 'failed';
     }
   }
 
@@ -348,7 +348,11 @@ export class IncidentsService {
       .find({ weather: null, status: { $ne: IncidentStatus.Draft }, $and: [{ $or: [{ weatherTries: { $lt: 3 } }, { weatherTries: { $exists: false } }] }, { $or: [{ siteId: { $ne: null } }, { location: { $ne: null } }] }] })
       .sort({ occurredAt: -1 }).limit(max).exec();
     let n = 0;
-    for (const d of docs) if (await this.keepWeather(d)) n++;
+    for (const d of docs) {
+      const r = await this.keepWeather(d);
+      if (r === 'kept') n++;
+      if (r === 'failed') break; // service en panne : inutile d'insister, la suite au prochain passage
+    }
     return n;
   }
 
