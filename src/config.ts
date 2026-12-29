@@ -28,6 +28,8 @@ export default () => {
     },
     /** Alertes sur le téléphone, application fermée (ntfy, gratuit). NTFY_URL=off pour couper, ou l'adresse de son propre serveur. */
     ntfyUrl: env.NTFY_URL === 'off' ? '' : (env.NTFY_URL || (env.NODE_ENV === 'test' ? '' : 'https://ntfy.sh')).replace(/\/+$/, ''),
+    /** Météo des sites (Open-Meteo, gratuit pour un usage non commercial). WEATHER=off pour couper. */
+    weatherEnabled: env.WEATHER !== 'off' && env.NODE_ENV !== 'test',
     corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim()),
     admin: {
       email: env.ADMIN_EMAIL ?? 'admin@safelens.tn',

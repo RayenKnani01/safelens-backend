@@ -17,7 +17,7 @@ const COLOR: Record<S, string> = {
   handed_back: '#6B46C1', closed: '#4A5568', rejected: '#C2261A', cancelled: '#4A5568',
 };
 const EVENTS: Record<string, string> = {
-  requested: 'Demandé', supervisor_signed: 'Signé par le superviseur', hse_signed: 'Signé par le responsable HSE', rejected: 'Refusé', cancelled: 'Annulé',
+  requested: 'Demandé', supervisor_signed: 'Signé par le superviseur', hse_signed: 'Signé par le responsable HSE', rejected: 'Refusé', cancelled: 'Annulé', rescheduled: 'Déplacé',
   gas_ok: 'Mesure de gaz conforme', gas_bad: 'Mesure de gaz hors limites', started: 'Travail commencé', suspended: 'Travail arrêté', resumed: 'Reprise autorisée',
   expired: 'Heure de fin dépassée', lapsed: 'Expiré sans être utilisé', handed_back: 'Zone rendue', hand_back_refused: 'Zone refusée, à remettre en état', closed: 'Clos',
 };

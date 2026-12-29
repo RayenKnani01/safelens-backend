@@ -17,10 +17,12 @@ import { SitesService } from '../sites/sites.service';
 import { StorageService } from '../storage/storage.service';
 import { UsersService } from '../users/users.service';
 import { UserMap, userRef, UserRef } from '../users/users.lookup';
+import { WorkRisk } from '../weather/weather.rules';
+import { WeatherService } from '../weather/weather.service';
 import {
   EARLY_START_MIN, GAS_MAX_AGE_MIN, gasLimits, GasLimits, gasProblems, incompatible, MAX_HOURS, PERMIT_RULES, PermitType, REMIND_BEFORE_MIN, ruleOf,
 } from './permit.catalog';
-import { CheckAnswerDto, ChecksDto, CloseDto, CreatePermitDto, GasTestDto, ListPermitsQuery } from './permit.dto';
+import { CheckAnswerDto, ChecksDto, CloseDto, CreatePermitDto, GasTestDto, ListPermitsQuery, RescheduleDto } from './permit.dto';
 import { Permit, PermitCheck, PermitDocument, PermitStatus as S } from './permit.schema';
 
 /** Rôles qui peuvent demander un permis et diriger des travaux. */
@@ -70,7 +72,9 @@ export interface PermitResponse {
   events: { event: string; at: Date; by: UserRef | null; comment: string }[];
   photos: { id: string; stage: string; url: string }[];
   createdAt: Date;
-  can: Record<'approve' | 'reject' | 'cancel' | 'gasTest' | 'start' | 'suspend' | 'resume' | 'handBack' | 'close' | 'photo', boolean>;
+  can: Record<'approve' | 'reject' | 'cancel' | 'gasTest' | 'start' | 'suspend' | 'resume' | 'handBack' | 'close' | 'photo' | 'reschedule', boolean>;
+  /** Dangers météo prévus pendant ces travaux, le plus grave d'abord. */
+  weather: WorkRisk[];
 }
 
 export interface PermitDetail extends PermitResponse {
@@ -94,6 +98,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly sites: SitesService,
     private readonly notifications: NotificationsService,
     private readonly storage: StorageService,
+    private readonly weather: WeatherService,
   ) {}
 
   onApplicationBootstrap() {
@@ -124,12 +129,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     const rule = ruleOf(dto.type);
     if (!(await this.sites.exists(dto.siteId))) throw new BadRequestException('Site inconnu ou désactivé');
     const now = new Date();
-    const startAt = new Date(dto.startAt), endAt = new Date(dto.endAt);
-    if (endAt <= startAt) throw new BadRequestException('L’heure de fin doit être après l’heure de début');
-    if (endAt <= now) throw new BadRequestException('Ces horaires sont déjà passés');
-    if (endAt.getTime() - startAt.getTime() > MAX_HOURS * 60 * MIN) {
-      throw new BadRequestException(`Un permis dure ${MAX_HOURS} heures au plus. Pour plus longtemps, demandez-en un par poste.`);
-    }
+    const { startAt, endAt } = times(dto, now);
     const holderId = dto.holderId ?? user.id;
     const holder = await this.users.findById(holderId);
     if (!holder || holder.isActive === false || !WORK_ROLES.includes(holder.role)) throw new BadRequestException('Responsable des travaux inconnu, inactif ou non habilité');
@@ -229,6 +229,43 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.save(doc);
     await this.notifyParties(doc, { kind: NotificationKind.PermitRejected, title: `Permis annulé : ${doc.title}`, body: comment || this.where(doc) }, user.id);
     return this.detail(doc, user);
+  }
+
+  /**
+   * Change les horaires d'un travail pas encore commencé. Le superviseur qui déplace valide le nouveau créneau ;
+   * si le HSE avait signé un travail très dangereux, il le revoit.
+   */
+  async reschedule(user: AuthUser, id: string, dto: RescheduleDto): Promise<PermitDetail> {
+    const doc = await this.findVisible(user, id);
+    this.require(this.can(doc, user).reschedule, doc, 'Un permis signé est déplacé par un superviseur du site ou le HSE, autre que le demandeur, avant le début des travaux.');
+    const { startAt, endAt } = times(dto, new Date());
+    if (+startAt === +doc.startAt && +endAt === +doc.endAt) throw new BadRequestException('Ces horaires sont déjà ceux du permis');
+    const before = slot(doc.startAt, doc.endAt);
+    const clash = (await this.conflicts(doc, { startAt, endAt })).filter((c) => c.incompatible);
+    if (clash.length && !dto.comment) {
+      throw new BadRequestException(`Travaux incompatibles à ce moment sur ce site (${clash.map((c) => c.reference).join(', ')}). Écrivez comment ils sont coordonnés.`);
+    }
+    Object.assign(doc, { startAt, endAt, remindedAt: null });
+    const review = doc.status === S.Approved && ruleOf(doc.type).hseApproval && user.role !== Role.HseManager;
+    if (review) {
+      doc.status = S.HseReview;
+      doc.hseId = null;
+      doc.supervisorId = new Types.ObjectId(user.id);
+    }
+    this.event(doc, 'rescheduled', user.id, [`${before} → ${slot(startAt, endAt)}`, dto.comment].filter(Boolean).join(' · '));
+    await this.save(doc);
+    await this.notifyParties(doc, { kind: NotificationKind.PermitApproved, title: `Nouveaux horaires : ${doc.title}`, body: [slot(startAt, endAt), dto.comment].filter(Boolean).join(' · ') }, user.id);
+    if (review) {
+      await this.notifications.notifyRoles([Role.HseManager], {
+        kind: NotificationKind.PermitToApprove, title: `Permis déplacé, à signer (HSE) : ${doc.title}`, body: this.where(doc), targetId: doc._id,
+      }, user.id);
+    }
+    return this.detail(doc, user);
+  }
+
+  /** Permis demandés ou accordés, qui commencent avant `until` ou sont en cours : ceux que la météo peut arrêter. */
+  async upcoming(now: Date, until: Date): Promise<PermitDocument[]> {
+    return this.permits.find({ status: { $in: LIVE }, startAt: { $lte: until }, endAt: { $gt: now } }).exec();
   }
 
   // ---------- travaux ----------
@@ -415,6 +452,8 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
       handBack: holder && ([S.Active, S.Suspended].includes(s) || (s === S.Expired && started)),
       close: s === S.HandedBack && boss && !holder,
       photo: holder && [S.Approved, S.Active, S.Suspended, S.Expired].includes(s),
+      // Avant toute signature, le demandeur peut encore changer d'heure ; ensuite, il faut quelqu'un d'autre.
+      reschedule: s === S.Requested ? party || boss : [S.HseReview, S.Approved].includes(s) && boss && !party,
     };
   }
 
@@ -477,9 +516,9 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     return this.notifications.notify([doc.requesterId, doc.holderId], { ...n, targetId: doc._id }, except);
   }
 
-  private async conflicts(doc: PermitDocument): Promise<PermitConflict[]> {
+  private async conflicts(doc: PermitDocument, at: { startAt: Date; endAt: Date } = doc): Promise<PermitConflict[]> {
     if (!LIVE.includes(doc.status)) return [];
-    const docs = await this.permits.find({ _id: { $ne: doc._id }, siteId: doc.siteId, status: { $in: LIVE }, startAt: { $lt: doc.endAt }, endAt: { $gt: doc.startAt } }).sort({ startAt: 1 }).limit(20).exec();
+    const docs = await this.permits.find({ _id: { $ne: doc._id }, siteId: doc.siteId, status: { $in: LIVE }, startAt: { $lt: at.endAt }, endAt: { $gt: at.startAt } }).sort({ startAt: 1 }).limit(20).exec();
     return docs.map((d) => ({
       id: String(d._id), reference: d.reference, type: d.type, title: d.title, place: d.place, startAt: d.startAt, endAt: d.endAt, status: d.status,
       incompatible: incompatible(doc.type, d.type),
@@ -520,8 +559,21 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
       photos: d.photos.map((p) => ({ id: String(p._id), stage: p.stage, url: `/permits/${d._id}/photos/${p._id}` })),
       createdAt: (d as unknown as { createdAt: Date }).createdAt,
       can: this.can(d, user),
+      weather: LIVE.includes(d.status) ? this.weather.risks(d.type, String(d.siteId), new Date(Math.max(+d.startAt, Date.now())), d.endAt) : [],
     };
   }
+}
+
+const slot = (a: Date, b: Date) => `${a.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', timeZone: 'Africa/Tunis' })} ${hour(a)} – ${hour(b)}`;
+
+function times(dto: { startAt: string; endAt: string }, now: Date) {
+  const startAt = new Date(dto.startAt), endAt = new Date(dto.endAt);
+  if (endAt <= startAt) throw new BadRequestException('L’heure de fin doit être après l’heure de début');
+  if (endAt <= now) throw new BadRequestException('Ces horaires sont déjà passés');
+  if (endAt.getTime() - startAt.getTime() > MAX_HOURS * 60 * MIN) {
+    throw new BadRequestException(`Un permis dure ${MAX_HOURS} heures au plus. Pour plus longtemps, demandez-en un par poste.`);
+  }
+  return { startAt, endAt };
 }
 
 const blank = (c: { key: string; text: string; critical: boolean }): PermitCheck => ({ key: c.key, text: c.text, critical: c.critical, value: '', comment: '' });

@@ -20,6 +20,10 @@ export class UpdateSettingsDto {
   @IsOptional() @IsArray() @ArrayUnique() @ArrayMaxSize(20)
   @Matches(/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/, { each: true, message: 'Domaine invalide (exemple : etap.com.tn)' })
   allowedEmailDomains?: string[];
+
+  /** Rafales, en km/h. 72 est la limite des grues à tour : on ne peut pas aller au-delà. */
+  @IsOptional() @IsInt() @Min(20) @Max(72)
+  windLimit?: number;
 }
 
 export class TestMailDto {

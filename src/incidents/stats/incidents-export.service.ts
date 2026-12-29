@@ -55,6 +55,8 @@ export class IncidentsExportService {
       { header: 'Actions', key: 'actions', width: 10 },
       { header: 'Actions ouvertes', key: 'openActions', width: 16 },
       { header: 'Clôturé le', key: 'closedAt', width: 18, style: { numFmt: 'dd/mm/yyyy' } },
+      { header: 'Température (°C)', key: 'temp', width: 16 },
+      { header: 'Rafales (km/h)', key: 'gust', width: 15 },
       { header: 'Latitude', key: 'lat', width: 11 },
       { header: 'Longitude', key: 'lng', width: 11 },
     ];
@@ -76,6 +78,8 @@ export class IncidentsExportService {
         actions: acts.length,
         openActions: acts.filter((a) => a.status === 'open').length,
         closedAt: closed?.at ?? null,
+        temp: d.weather?.temp ?? null,
+        gust: d.weather?.gust ?? null,
         lat: coords?.[1] ?? null,
         lng: coords?.[0] ?? null,
       });

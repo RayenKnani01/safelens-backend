@@ -1,12 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { DEFAULT_WIND_LIMIT } from '../weather/weather.rules';
 import { AppSettings, DEFAULT_MAX_SITES } from './app-settings.schema';
 
 export interface SettingsResponse {
   maxSitesPerUser: number;
   signupEnabled: boolean;
   allowedEmailDomains: string[];
+  windLimit: number;
 }
 
 @Injectable()
@@ -19,6 +21,7 @@ export class SettingsService {
       maxSitesPerUser: doc?.maxSitesPerUser ?? DEFAULT_MAX_SITES,
       signupEnabled: doc?.signupEnabled ?? true,
       allowedEmailDomains: [...(doc?.allowedEmailDomains ?? [])],
+      windLimit: doc?.windLimit ?? DEFAULT_WIND_LIMIT,
     };
   }
 

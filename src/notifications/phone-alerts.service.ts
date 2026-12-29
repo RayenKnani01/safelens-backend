@@ -10,7 +10,7 @@ import { PhoneAlert } from './phone-alert.schema';
 export interface PhoneAlertState { available: boolean; enabled: boolean; topic: string | null; server: string }
 
 type Lang = 'fr' | 'ar' | 'en';
-type Group = 'critical' | 'incident' | 'action' | 'inspection' | 'handover' | 'permit' | 'permitUrgent' | 'ppe' | 'account' | 'report' | 'emergency' | 'drill' | 'emergencyOver' | 'test';
+type Group = 'critical' | 'incident' | 'action' | 'inspection' | 'handover' | 'permit' | 'permitUrgent' | 'ppe' | 'account' | 'report' | 'emergency' | 'drill' | 'emergencyOver' | 'weather' | 'weatherPermit' | 'weatherTest' | 'test';
 
 /**
  * Texte volontairement général : il passe par un service extérieur et s'affiche sur un écran verrouillé.
@@ -30,6 +30,9 @@ const TITLES: Record<Group, Record<Lang, string>> = {
   emergency: { fr: 'URGENCE sur votre site', ar: 'حالة طوارئ في موقعك', en: 'EMERGENCY on your site' },
   drill: { fr: 'EXERCICE d’urgence sur votre site', ar: 'تمرين طوارئ في موقعك', en: 'Emergency DRILL on your site' },
   emergencyOver: { fr: 'L’alerte est terminée', ar: 'انتهت حالة الطوارئ', en: 'The alert is over' },
+  weather: { fr: 'Alerte météo sur votre site', ar: 'تنبيه جوي في موقعك', en: 'Weather alert on your site' },
+  weatherPermit: { fr: 'Météo dangereuse pendant votre permis', ar: 'طقس خطر أثناء تصريح عملك', en: 'Dangerous weather during your permit' },
+  weatherTest: { fr: 'ESSAI : alerte météo', ar: 'تجربة: تنبيه جوي', en: 'TEST: weather alert' },
   test: { fr: 'SafeLens : les alertes marchent', ar: 'SafeLens: التنبيهات تعمل', en: 'SafeLens: alerts work' },
 };
 const ANSWER: Record<Lang, string> = {
@@ -46,6 +49,9 @@ function groupOf(kind: NotificationKind): Group {
   if (kind === NotificationKind.EmergencyDrill) return 'drill';
   if (kind === NotificationKind.EmergencyEnded) return 'emergencyOver';
   if (kind.startsWith('emergency_')) return 'emergency';
+  if (kind === NotificationKind.WeatherAlert) return 'weather';
+  if (kind === NotificationKind.WeatherPermit) return 'weatherPermit';
+  if (kind === NotificationKind.WeatherTest) return 'weatherTest';
   if (kind.startsWith('permit_')) return URGENT.has(kind) ? 'permitUrgent' : 'permit';
   const first = kind.split('_')[0];
   return first === 'incident' || first === 'action' || first === 'inspection' || first === 'handover' ? first : 'ppe';

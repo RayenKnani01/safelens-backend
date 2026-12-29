@@ -31,6 +31,12 @@ export class CommentDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(500) comment?: string;
 }
 
+export class RescheduleDto {
+  @ApiProperty() @IsDateString() startAt: string;
+  @ApiProperty() @IsDateString() endAt: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(500) comment?: string;
+}
+
 export class ReasonDto {
   @ApiProperty() @Transform(trim) @IsString() @MinLength(3) @MaxLength(500) reason: string;
 }
