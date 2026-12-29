@@ -59,13 +59,21 @@ export class WeatherAlertsService implements OnApplicationBootstrap, OnModuleDes
     if (this.timer) clearInterval(this.timer);
   }
 
+  private historyFailedAt = 0;
+
   private async tick() {
     if (this.running) return;
     this.running = true;
     try {
       await this.sweep();
       await this.reports.fillWeather();
-      await this.keepHistory();
+      // Deux ans d'historique, c'est une grosse demande : après un échec, on attend une heure.
+      if (Date.now() - this.historyFailedAt > 60 * MIN) {
+        await this.keepHistory().catch((e) => {
+          this.historyFailedAt = Date.now();
+          throw e;
+        });
+      }
     } finally {
       this.running = false;
     }
@@ -161,7 +169,7 @@ export class WeatherAlertsService implements OnApplicationBootstrap, OnModuleDes
 
   // ---------- signalements et chaleur ----------
 
-  /** Complète l'historique d'un an de chaque site : une demande au premier démarrage, puis un jour de plus par jour. */
+  /** Complète l'historique d'deux ans de chaque site : une demande au premier démarrage, puis un jour de plus par jour. */
   async keepHistory(now = new Date()): Promise<number> {
     const until = dayOf(new Date(now.getTime() - 2 * DAY));
     const start = dayOf(new Date(now.getTime() - 730 * DAY));

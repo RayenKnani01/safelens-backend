@@ -53,7 +53,7 @@ import { createTestApp } from './test-app';
   setInterval(() => void app.get(PermitsService).sweep(), 60_000);
   setInterval(() => void app.get(EmergenciesService).sweep(), 20_000);
   const alerts = app.get(WeatherAlertsService);
-  await alerts.keepHistory();
+  await alerts.keepHistory().catch((e) => console.log(`Historique météo : ${e.message}`));
   await app.get(IncidentsService).fillWeather(200);
   await alerts.sweep();
   setInterval(() => void alerts.sweep(), 60_000);

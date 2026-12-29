@@ -28,14 +28,17 @@ export class OpenMeteoClient {
 
   /** Heures passées, de `from` à `to` compris (« AAAA-MM-JJ »). */
   async past(points: Point[], from: string, to: string): Promise<Reading[][]> {
+    const range = `start_date=${from}&end_date=${to}`;
     // Les archives ont un à deux jours de retard ; la prévision garde les derniers jours.
-    const recent = Date.now() - Date.parse(to) < 5 * DAY;
-    return this.hours(recent ? 'https://api.open-meteo.com/v1/forecast' : 'https://archive-api.open-meteo.com/v1/archive', points, `start_date=${from}&end_date=${to}`);
+    if (Date.now() - Date.parse(to) < 5 * DAY) return this.hours('https://api.open-meteo.com/v1/forecast', points, range);
+    // Leur serveur a des pannes : les prévisions gardées de ces jours-là prennent le relais.
+    return this.hours('https://archive-api.open-meteo.com/v1/archive', points, range)
+      .catch(() => this.hours('https://historical-forecast-api.open-meteo.com/v1/forecast', points, range));
   }
 
   /** Température maximale et plus forte rafale de chaque jour. */
   async pastDays(points: Point[], from: string, to: string): Promise<PastDay[][]> {
-    const list = await this.get('https://archive-api.open-meteo.com/v1/archive', points, `daily=temperature_2m_max,wind_gusts_10m_max&start_date=${from}&end_date=${to}`);
+    const list = await this.get('https://archive-api.open-meteo.com/v1/archive', points, `daily=temperature_2m_max,wind_gusts_10m_max&start_date=${from}&end_date=${to}`, 90_000);
     return list.map(({ daily }) => daily.time.map((t: number, i: number) => ({
       d: dayOf(new Date((t + 43_200) * 1000)), t: daily.temperature_2m_max[i] ?? null, g: daily.wind_gusts_10m_max[i] ?? null,
     })));
@@ -56,9 +59,9 @@ export class OpenMeteoClient {
     });
   }
 
-  private async get(url: string, points: Point[], query: string): Promise<any[]> {
+  private async get(url: string, points: Point[], query: string, timeout = 20_000): Promise<any[]> {
     const at = `latitude=${points.map((p) => p.lat.toFixed(3)).join(',')}&longitude=${points.map((p) => p.lng.toFixed(3)).join(',')}`;
-    const res = await fetch(`${url}?${at}&${query}&timezone=Africa/Tunis&timeformat=unixtime`, { signal: AbortSignal.timeout(20_000) });
+    const res = await fetch(`${url}?${at}&${query}&timezone=Africa/Tunis&timeformat=unixtime`, { signal: AbortSignal.timeout(timeout) });
     const body = await res.json().catch(() => null);
     if (!res.ok || !body) throw new Error(`Open-Meteo a répondu ${res.status}${body?.reason ? ` : ${body.reason}` : ''}`);
     const list = Array.isArray(body) ? body : [body];
