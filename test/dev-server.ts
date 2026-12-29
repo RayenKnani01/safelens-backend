@@ -11,17 +11,18 @@ import { PermitsService } from '../src/permits/permits.service';
 import { PpeService } from '../src/ppe/ppe.service';
 import { UsersService } from '../src/users/users.service';
 import { WeatherAlertsService } from '../src/weather/weather-alerts.service';
+import { dayOf } from '../src/weather/weather.rules';
 import { createTestApp } from './test-app';
 
 (async () => {
   const { app, mail, models, weather } = await createTestApp();
   // Météo inventée : un été dans le Sud, du vent demain, une tempête de sable après-demain.
   weather.enabled = true;
-  const today = Date.now();
-  weather.hour = (p, at, h) => {
-    const d = Math.floor((at.getTime() - today) / 86_400_000) + 1, south = Math.max(0, 35 - p.lat) / 4, noon = Math.max(0, Math.sin(((h - 6) / 14) * Math.PI));
-    const windy = d === 1 && h >= 9 && h < 18, sand = d === 2 && h >= 11 && h < 17;
-    return { temp: Math.round((21 + 7 * south + noon * (9 + 6 * south) - (d > 2 ? 4 : 0)) * 10) / 10, humidity: Math.round(55 - 45 * Math.min(1, south)), cloud: 5, wind: windy ? 34 : 14, gust: windy ? 62 : sand ? 52 : 24, dust: sand ? 400 + 500 * south : 40 };
+  const today = Date.parse(dayOf(new Date()));
+  weather.hour = (p, _at, h, day) => {
+    const d = Math.round((Date.parse(day) - today) / 86_400_000), south = Math.min(1, Math.max(0, 35 - p.lat) / 3.5), noon = Math.max(0, Math.sin(((h - 6) / 14) * Math.PI));
+    const windy = south > 0.5 && ((d === 0 && h >= 14) || (d === 1 && h >= 9 && h < 18)), sand = south > 0.5 && d === 2 && h >= 11 && h < 17;
+    return { temp: Math.round((17 + 6 * south + noon * (9 + 11 * south) - (d > 2 ? 6 : 0)) * 10) / 10, humidity: Math.round(55 - 43 * south), cloud: 5, wind: windy ? 34 : 14, gust: windy ? 62 : sand ? 52 : 24, dust: sand ? 400 + 500 * south : 40 };
   };
   weather.maxOf = (p, day) => 20 + Math.max(0, 36 - p.lat) * 2 + 14 * Math.sin(((Number(day.slice(5, 7)) - 4) / 12) * 2 * Math.PI);
   // Les e-mails s'affichent ici au lieu de partir.
