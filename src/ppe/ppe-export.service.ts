@@ -12,7 +12,7 @@ export class PpeExportService {
   async xlsx(user: AuthUser, siteId?: string) {
     const lines = await this.ppe.toOrder(user, siteId);
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SafeLens - ETAP';
+    wb.creator = 'DerrickSafe - ETAP';
     const ws = wb.addWorksheet('EPI à commander', { views: [{ state: 'frozen', ySplit: 1 }] });
     ws.columns = [
       { header: 'EPI', key: 'item', width: 30 }, { header: 'Taille', key: 'size', width: 9 }, { header: 'Site', key: 'site', width: 32 },
@@ -22,7 +22,7 @@ export class PpeExportService {
     for (const l of lines) ws.addRow({ ...l, item: ppeOf(l.item).label, size: l.size || '—', site: l.siteName ?? '' });
     const head = ws.getRow(1);
     head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0E1636' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0B3C49' } };
     ws.getColumn('toOrder').font = { bold: true };
     head.getCell('toOrder').font = { bold: true, color: { argb: 'FFFFFFFF' } };
     return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `epi-a-commander-${new Date().toISOString().slice(0, 10)}.xlsx` };

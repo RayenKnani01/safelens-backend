@@ -11,7 +11,7 @@ import { IncidentStatus } from '../incident.enums';
 import { IncidentsService } from '../incidents.service';
 import { ACTION_STATUS_LABELS, SEVERITY_LABELS, STATUS_LABELS, TYPE_LABELS } from '../labels';
 
-const BRAND = 'FF5B3FD9';
+const BRAND = 'FF0B3C49';
 const SEV_FILL: Record<string, string> = { low: 'FFDCFCE7', medium: 'FFFEF3C7', high: 'FFFFEDD5', critical: 'FFFFE4E6' };
 
 /** Export Excel de la liste des incidents (avec les filtres de la page) et de leurs actions correctives. */
@@ -37,7 +37,7 @@ export class IncidentsExportService {
     const refOf = new Map(docs.map((d) => [String(d._id), d.reference]));
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'SafeLens - ETAP';
+    wb.creator = 'DerrickSafe - ETAP';
     wb.created = new Date();
 
     const ws = wb.addWorksheet('Incidents', { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -123,7 +123,7 @@ export class IncidentsExportService {
     if (actions.length) wa.autoFilter = { from: 'A1', to: { row: 1, column: wa.columns.length } };
 
     const stamp = new Date().toISOString().slice(0, 10);
-    return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `safelens-incidents-${stamp}.xlsx` };
+    return { buffer: Buffer.from(await wb.xlsx.writeBuffer()), filename: `derricksafe-incidents-${stamp}.xlsx` };
   }
 
   private header(ws: ExcelJS.Worksheet) {

@@ -73,7 +73,7 @@ export class MailService implements OnApplicationBootstrap {
       return;
     }
     try {
-      await this.transport!.sendMail({ from: this.cfg.from || `SafeLens <${this.cfg.user}>`, to, ...mail });
+      await this.transport!.sendMail({ from: this.cfg.from || `DerrickSafe <${this.cfg.user}>`, to, ...mail });
     } catch (e) {
       this.log.error(`Échec de l'envoi : ${(e as Error).message}`);
       throw new BadGatewayException({ statusCode: 502, code: 'mail_failed', message: 'L’e-mail n’a pas pu partir. Réessayez dans un instant.' });

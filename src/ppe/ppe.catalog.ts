@@ -1,5 +1,5 @@
 /**
- * Équipements de protection individuelle suivis par SafeLens. Les durées viennent de guides publics :
+ * Équipements de protection individuelle suivis par DerrickSafe. Les durées viennent de guides publics :
  *  - casque : 5 ans d'usage au plus, valeur courante des fabricants (MSA, Bullard) ;
  *  - harnais : inspection détaillée au moins tous les 6 mois, HSE INDG367 ;
  *  - appareil respiratoire : examen chaque mois, HSE HSG53 ;

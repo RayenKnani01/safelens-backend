@@ -35,7 +35,7 @@ const KIND_TEXT: Record<EmergencyKind, string> = {
 
 export interface PersonView {
   user: UserRef; role: string | null; status: P; at: Date | null; by: UserRef | null; note: string; position: Position | null;
-  /** Son téléphone sonne même SafeLens fermé. Visible des responsables. */
+  /** Son téléphone sonne même DerrickSafe fermé. Visible des responsables. */
   reachable: boolean | null;
 }
 export interface EmergencyResponse {

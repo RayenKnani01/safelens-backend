@@ -209,7 +209,7 @@ export class WeatherAlertsService implements OnApplicationBootstrap, OnModuleDes
     const filter: Record<string, unknown> = { status: { $ne: IncidentStatus.Draft }, siteId: siteId ? new Types.ObjectId(siteId) : { $ne: null }, occurredAt: { $gte: new Date(`${start}T00:00:00+01:00`) } };
     if (!SEE_ALL_ROLES.includes(user.role)) filter.reporterId = new Types.ObjectId(user.id);
     const docs = (await this.incidents.find(filter).exec()) as any[];
-    // On ne compte que les sites où il y a eu au moins un signalement : les autres n'utilisent peut-être pas SafeLens.
+    // On ne compte que les sites où il y a eu au moins un signalement : les autres n'utilisent peut-être pas DerrickSafe.
     const used = new Set(docs.map((d) => String(d.siteId)));
     const edges = [null, 20, 30, 35, 40, null];
     const bands: HeatBand[] = edges.slice(0, -1).map((from, i) => ({ from, to: edges[i + 1], days: 0, incidents: 0, per100Days: null }));

@@ -34,7 +34,7 @@ export default () => {
     admin: {
       email: env.ADMIN_EMAIL ?? 'admin@safelens.tn',
       password: env.ADMIN_PASSWORD ?? 'Admin@2026',
-      name: env.ADMIN_NAME ?? 'Administrateur SafeLens',
+      name: env.ADMIN_NAME ?? 'Administrateur DerrickSafe',
     },
   };
 };

@@ -11,7 +11,7 @@ async function bootstrap() {
   setupApp(app, config.get<string[]>('corsOrigins', []));
 
   const doc = new DocumentBuilder()
-    .setTitle('SafeLens API')
+    .setTitle('DerrickSafe API')
     .setDescription('Plateforme HSE — ETAP PFE')
     .setVersion('0.2.0')
     .addBearerAuth()

@@ -58,4 +58,4 @@ export function matchTotp(secret: string, code: string, now = Date.now()): numbe
 }
 
 export const otpauthUrl = (secret: string, email: string) =>
-  `otpauth://totp/${encodeURIComponent(`SafeLens:${email}`)}?secret=${secret}&issuer=SafeLens&algorithm=SHA1&digits=6&period=${STEP_SECONDS}`;
+  `otpauth://totp/${encodeURIComponent(`DerrickSafe:${email}`)}?secret=${secret}&issuer=DerrickSafe&algorithm=SHA1&digits=6&period=${STEP_SECONDS}`;

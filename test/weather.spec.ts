@@ -257,7 +257,7 @@ describe('Weather', () => {
     await login('sami');
     const a = await report({ occurredAt: tunis(DAY, '13:10').toISOString() });
     await until(async () => !!(await weatherOf(a.id)));
-    expect(await weatherOf(a.id)).toMatchObject({ temp: 43, heat: 3, windLevel: 0, work: 0, at: tunis(DAY, '13:00').toISOString() });
+    expect(await weatherOf(a.id)).toMatchObject({ temp: 43, heat: 3, windLevel: 0, work: { moderate: 0 }, at: tunis(DAY, '13:00').toISOString() });
     // Position du téléphone plutôt que celle du site.
     const b = await report({ location: { lat: coast.lat, lng: coast.lng } });
     await until(async () => !!(await weatherOf(b.id)));

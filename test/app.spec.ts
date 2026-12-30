@@ -9,7 +9,7 @@ import { createTestApp } from './test-app';
 const PASSWORD = 'Secret@123';
 const NEW_USER = { fullName: 'Sami Ben Ali', email: 'sami@test.tn', password: 'Password1!', role: 'inspector' };
 
-describe('SafeLens API', () => {
+describe('DerrickSafe API', () => {
   let app: INestApplication;
   let model: FakeModel<User>;
   const http = () => request(app.getHttpServer());

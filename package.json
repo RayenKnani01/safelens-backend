@@ -2,7 +2,7 @@
   "name": "safelens-backend",
   "version": "0.2.0",
   "private": true,
-  "description": "SafeLens API (NestJS + MongoDB) — HSE inspection platform, ETAP PFE",
+  "description": "DerrickSafe API (NestJS + MongoDB) — HSE inspection platform, ETAP PFE",
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",

@@ -28,6 +28,9 @@ export interface WeatherAt {
   at: Date; temp: number; humidity: number; wind: number; gust: number; dust: number | null; heat: Level; windLevel: Level; sand: Level; work: number;
 }
 
+/** La même, envoyée au téléphone et au site : `work` a la forme de la météo des sites. */
+export type IncidentWeatherResponse = Omit<WeatherAt, 'work'> & { work: { moderate: number } };
+
 /** Prévision de chaque site, gardée en mémoire et relue toutes les 30 minutes. */
 @Injectable()
 export class WeatherService {

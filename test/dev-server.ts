@@ -39,7 +39,7 @@ import { createTestApp } from './test-app';
     await send(to, m);
   };
   const users = app.get(UsersService);
-  await users.create({ fullName: 'Administrateur SafeLens', email: 'admin@safelens.tn', password: 'Admin@2026', role: Role.Admin });
+  await users.create({ fullName: 'Administrateur DerrickSafe', email: 'admin@safelens.tn', password: 'Admin@2026', role: Role.Admin });
   const siteIds = (await models.sites.find({}).exec()).slice(0, 3).map((s: any) => String(s._id));
   for (const [fullName, email, role] of DEMO_USERS) {
     await users.create({ fullName, email, password: DEMO_PASSWORD, role, siteIds: role === Role.Inspector || role === Role.Supervisor ? siteIds : [] });
