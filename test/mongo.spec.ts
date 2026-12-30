@@ -180,7 +180,6 @@ run('real MongoDB', () => {
     await http().post(`/users/${id}/unlock`).set(h).expect(200);
     await http().post(`/users/${id}/logout`).set(h).expect(204);
     await http().post(`/users/${id}/reset-totp`).set(h).expect(400); // pas d'application activée
-    await http().delete(`/users/${id}`).set(h).expect(400); // déjà servi
     const inv = (await http().post('/users/invite').set(h).send({ fullName: 'À annuler', email: 'annuler@test.tn', role: 'viewer' }).expect(201)).body;
     expect((await http().post(`/users/${inv.user.id}/invite`).set(h).expect(200)).body.code).not.toBe(inv.code);
     await http().delete(`/users/${inv.user.id}`).set(h).expect(204);

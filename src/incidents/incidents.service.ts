@@ -6,6 +6,7 @@ import { Role } from '../common/role.enum';
 import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators';
+import { decidesOn } from '../common/site-scope';
 import { SitesService } from '../sites/sites.service';
 import { IncidentWeatherResponse, WeatherService } from '../weather/weather.service';
 import { UsersService } from '../users/users.service';
@@ -54,6 +55,8 @@ export interface IncidentResponse {
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
+  /** Un responsable du site peut préciser la zone d'un rapport envoyé. */
+  canSetZone: boolean;
 }
 
 export interface MediaResponse {
@@ -257,6 +260,20 @@ export class IncidentsService {
     return this.toResponse(doc, await this.lookupUsers([doc]), user);
   }
 
+  /** Classement, pas contenu : un responsable du site précise la zone, même longtemps après l'envoi. */
+  async setZone(user: AuthUser, id: string, zoneId: string | null): Promise<IncidentResponse> {
+    const doc = await this.findVisible(user, id);
+    if (!this.canSetZone(doc, user)) throw new ForbiddenException('La zone est précisée par un responsable du site');
+    doc.zoneId = await this.zoneOn(String(doc.siteId), zoneId);
+    doc.embeddingStale = true;
+    await doc.save();
+    return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  private canSetZone(doc: IncidentDocument, user: AuthUser): boolean {
+    return !!doc.siteId && doc.status !== IncidentStatus.Draft && (user.role === Role.Admin || decidesOn(user, doc.siteId));
+  }
+
   async transition(user: AuthUser, id: string, dto: TransitionDto): Promise<IncidentResponse> {
     const doc = await this.findVisible(user, id);
     const rule = TRANSITIONS.find((r) => r.from === doc.status && r.to === dto.to);
@@ -445,6 +462,7 @@ export class IncidentsService {
         commentRequired: !!r.commentRequired,
       })),
       canEdit: this.canEdit(d, user),
+      canSetZone: this.canSetZone(d, user),
     };
   }
 }

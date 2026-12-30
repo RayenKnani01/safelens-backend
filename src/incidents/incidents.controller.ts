@@ -3,7 +3,8 @@ import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Pos
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
 import { AuthUser, CurrentUser, Roles } from '../common/decorators';
-import { CreateIncidentDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
+import { Role } from '../common/role.enum';
+import { CreateIncidentDto, IncidentZoneDto, ListIncidentsQuery, TransitionDto, UpdateIncidentDto } from './dto/incident.dto';
 import { REPORTER_ROLES } from './incident.enums';
 import { IncidentsService } from './incidents.service';
 import { IncidentPdfService } from './pdf/incident-pdf.service';
@@ -77,6 +78,13 @@ export class IncidentsController {
   @Patch(':id')
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateIncidentDto) {
     return this.incidents.update(user, id, dto);
+  }
+
+  /** Préciser la zone d'un rapport déjà envoyé. */
+  @Roles(Role.Supervisor, Role.HseManager, Role.Admin)
+  @Patch(':id/zone')
+  setZone(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: IncidentZoneDto) {
+    return this.incidents.setZone(user, id, dto.zoneId ?? null);
   }
 
   @Post(':id/transitions')

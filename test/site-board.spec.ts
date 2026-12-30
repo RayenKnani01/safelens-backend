@@ -144,6 +144,21 @@ describe('gestion des sites', () => {
       expect((await patch({ zoneId: null })).zoneId).toBeNull();
     });
 
+    it('un responsable du site la précise après l’envoi, même sur un ancien rapport', async () => {
+      const well = await zone('Puits EB-12'), far = await zone('Atelier', 'workshop', other);
+      const i = (await report('insp', { siteId: site }).expect(201)).body;
+      const set = (who: string, zoneId: string | null) => http().patch(`/incidents/${i.id}/zone`).set(as(who)).send({ zoneId });
+      expect(i.canSetZone).toBe(false);
+      await set('insp', well).expect(403);
+      expect((await set('sup', well).expect(200)).body).toMatchObject({ zoneId: well, zoneName: 'Puits EB-12', canSetZone: true, title: 'Fuite sur la vanne', status: 'submitted' });
+      await set('sup', far).expect(400);
+      expect((await set('farsup', well)).status).toBeGreaterThanOrEqual(403);
+      expect((await get('hse', `/${site}/overview`)).byZone.find((z: any) => z.zoneId === well)).toMatchObject({ total: 1, open: 1 });
+      expect((await set('admin', null).expect(200)).body.zoneName).toBeNull();
+      const draft = (await report('insp', { siteId: site, submit: false }).expect(201)).body;
+      expect((await http().patch(`/incidents/${draft.id}/zone`).set(as('admin')).send({ zoneId: well })).status).toBeGreaterThanOrEqual(403);
+    });
+
     it('réservées aux responsables du site, sans doublon', async () => {
       await post('sup', `/${site}/zones`, { name: 'Torche', kind: 'process' }).expect(201);
       expect((await post('sup', `/${site}/zones`, { name: ' TORCHE ', kind: 'process' }).expect(409)).body.message).toContain('Torche');

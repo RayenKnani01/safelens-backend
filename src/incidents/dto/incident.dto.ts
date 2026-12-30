@@ -132,3 +132,9 @@ export class ListIncidentsQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
   limit?: number = 20;
 }
+
+export class IncidentZoneDto {
+  /** Zone du site ; null pour l'enlever. */
+  @IsOptional() @IsMongoId()
+  zoneId?: string | null;
+}
