@@ -78,7 +78,7 @@ export class UsersService {
       status: AccountStatus.Deleted, isActive: false, deletedAt: new Date(),
       // Adresse impossible : l'ancienne redevient libre pour un nouveau compte.
       email: `supprime-${String(user._id)}@safelens.invalid`, emailVerifiedAt: null, passwordHash: await UsersService.hash(randomBytes(32).toString('hex')),
-      totpSecret: '', totpEnabledAt: null, recoveryHashes: [], siteId: null, siteIds: [], requestNote: '',
+      totpSecret: '', totpEnabledAt: null, recoveryHashes: [], siteId: null, siteIds: [], requestNote: '', photoKey: '',
     });
   }
 

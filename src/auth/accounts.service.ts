@@ -5,6 +5,7 @@ import { templates } from '../mail/mail.templates';
 import { ThrottleService } from '../security/throttle.service';
 import { AccountStatus, toAdminResponse, UserDocument } from '../users/user.schema';
 import { UpdateUserDto } from '../users/dto/user.dto';
+import { ProfilePhotosService } from '../users/profile-photos.service';
 import { UsersService } from '../users/users.service';
 import { CodesService, INVITE_DAYS } from './codes.service';
 import { randomToken } from './crypto';
@@ -21,6 +22,7 @@ export class AccountsService {
     private readonly throttle: ThrottleService,
     private readonly mail: MailService,
     private readonly config: ConfigService,
+    private readonly photos: ProfilePhotosService,
   ) {}
 
   private web(path = '') {
@@ -96,12 +98,17 @@ export class AccountsService {
   /** Ferme tous les accès d'un compte puis le supprime. Le travail en cours se transmet avant : voir DeparturesService. */
   async remove(user: UserDocument) {
     const email = user.email;
+    await this.photos.replace(user, ''); // son nom reste dans les rapports, pas son visage
     await this.users.remove(user);
     await this.sessions.closeAll(user._id);
     await this.codes.cancel({ userId: user._id });
     await this.codes.cancel({ email });
     await this.throttle.clear(ThrottleService.loginKey(email));
     await this.throttle.clear(`otp:${String(user._id)}`);
+  }
+
+  async removePhoto(id: string) {
+    return toAdminResponse(await this.photos.remove(await this.users.get(id)));
   }
 
   async unlock(id: string) {

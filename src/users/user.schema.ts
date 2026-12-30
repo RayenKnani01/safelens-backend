@@ -72,6 +72,10 @@ export class User {
   /** Empreintes des codes de secours restants. */
   @Prop({ type: [String], default: [] })
   recoveryHashes: string[];
+
+  /** Photo de profil dans le stockage ; vide = initiales. */
+  @Prop({ default: '' })
+  photoKey: string;
 }
 
 export type UserDocument = HydratedDocument<User>;
@@ -91,6 +95,8 @@ export interface UserResponse {
   emailVerified: boolean;
   /** Application d'authentification activée. */
   totpEnabled: boolean;
+  /** Chemin de la photo de profil, différent à chaque nouvelle photo ; null = initiales. */
+  photo: string | null;
 }
 
 /** Vue de l'administrateur. */
@@ -110,6 +116,12 @@ export function userSiteIds(u: Pick<User, 'siteId' | 'siteIds'>): string[] {
   return u.siteId ? [String(u.siteId)] : [];
 }
 
+/** Change avec la photo : un téléphone peut donc garder la sienne sans redemander. */
+export const photoVersion = (key: string) => key.split('/').pop()!.slice(0, 8);
+
+export const photoPath = (u: Pick<UserDocument, '_id' | 'photoKey'>): string | null =>
+  u.photoKey ? `/users/${String(u._id)}/photo?v=${photoVersion(u.photoKey)}` : null;
+
 export function toUserResponse(u: UserDocument): UserResponse {
   return {
     id: String(u._id),
@@ -123,6 +135,7 @@ export function toUserResponse(u: UserDocument): UserResponse {
     status: u.status ?? AccountStatus.Active,
     emailVerified: !!u.emailVerifiedAt,
     totpEnabled: !!u.totpEnabledAt,
+    photo: photoPath(u),
   };
 }
 

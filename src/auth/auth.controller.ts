@@ -1,7 +1,10 @@
-import { Body, Controller, createParamDecorator, Delete, ExecutionContext, Get, HttpCode, Param, Patch, Post, Req } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, createParamDecorator, Delete, ExecutionContext, Get, HttpCode, Param, Patch, Post, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { Public } from '../common/decorators';
+import { PHOTO_MAX_BYTES } from '../users/photo';
+import { ProfilePhotosService } from '../users/profile-photos.service';
 import { toUserResponse, UserDocument } from '../users/user.schema';
 import { AuthService } from './auth.service';
 import {
@@ -25,6 +28,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionsService,
+    private readonly photos: ProfilePhotosService,
   ) {}
 
   /** Inscription ouverte ? domaines acceptés ? Pour les écrans de connexion. */
@@ -84,6 +88,20 @@ export class AuthController {
   @ApiBearerAuth() @Patch('me')
   updateMe(@Me() user: UserDocument, @Body() dto: UpdateMeDto) {
     return this.auth.updateMe(user, dto);
+  }
+
+  /** Photo de profil (JPEG ou PNG, 3 Mo). Remplace la précédente. */
+  @ApiBearerAuth() @Post('me/photo') @HttpCode(200)
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: PHOTO_MAX_BYTES, files: 1 } }))
+  async setPhoto(@Me() user: UserDocument, @UploadedFile() file?: Express.Multer.File) {
+    return toUserResponse(await this.photos.set(user, file));
+  }
+
+  @ApiBearerAuth() @Delete('me/photo')
+  async removePhoto(@Me() user: UserDocument) {
+    return toUserResponse(await this.photos.remove(user));
   }
 
   @ApiBearerAuth() @Post('me/password') @HttpCode(204)
