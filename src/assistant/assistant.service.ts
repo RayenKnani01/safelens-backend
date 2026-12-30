@@ -101,7 +101,7 @@ export class AssistantService implements OnApplicationBootstrap, OnApplicationSh
     const transcripts = (d.media ?? []).map((m: any) => m.transcript?.text).filter(Boolean).join(' ');
     return [
       d.title, `${TYPE_LABELS[d.type as keyof typeof TYPE_LABELS] ?? d.type}, gravité ${SEVERITY_LABELS[d.severity as keyof typeof SEVERITY_LABELS] ?? d.severity}`,
-      d.place, this.sites.name(d.siteId ? String(d.siteId) : null), d.description, transcripts,
+      d.place, this.sites.zoneName(d.zoneId), this.sites.name(d.siteId ? String(d.siteId) : null), d.description, transcripts,
     ].filter(Boolean).join('. ').slice(0, 3000);
   }
 

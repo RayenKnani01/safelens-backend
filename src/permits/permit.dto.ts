@@ -15,6 +15,7 @@ export class CreatePermitDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(2000) description?: string;
   @ApiProperty() @IsMongoId() siteId: string;
   @ApiProperty({ example: 'Séparateur S-201' }) @Transform(trim) @IsString() @MinLength(2) @MaxLength(120) place: string;
+  @ApiPropertyOptional() @IsOptional() @IsMongoId() zoneId?: string | null;
   @ApiProperty() @IsDateString() startAt: string;
   @ApiProperty() @IsDateString() endAt: string;
   /** Responsable des travaux ; le demandeur par défaut. */

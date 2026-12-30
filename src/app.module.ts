@@ -16,6 +16,7 @@ import { OfflineModule } from './offline/offline.module';
 import { PermitsModule } from './permits/permits.module';
 import { PpeModule } from './ppe/ppe.module';
 import { SettingsModule } from './settings/settings.module';
+import { SiteBoardModule } from './site-board/site-board.module';
 import { SitesModule } from './sites/sites.module';
 import { WeatherAlertsModule } from './weather/weather-alerts.module';
 import { UsersModule } from './users/users.module';
@@ -37,6 +38,7 @@ import { UsersModule } from './users/users.module';
     HandoversModule,
     PermitsModule,
     PpeModule,
+    SiteBoardModule,
     OfflineModule,
     EmergenciesModule,
     WeatherAlertsModule,

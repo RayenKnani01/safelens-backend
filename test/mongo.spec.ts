@@ -278,4 +278,42 @@ run('real MongoDB', () => {
     expect(two.map((x) => x.status).sort()).toEqual([201, 409]);
     expect((await post(sup, `/units/${u.id}/checks`, { ok: false, comment: 'Couture' }).expect(200)).body.state).toBe('out');
   });
+
+  it('sites: fields, zones, plan, page and score survive a round trip', async () => {
+    const http = () => request(app.getHttpServer());
+    const users = app.get(UsersService), sites = app.get(SitesService);
+    await sites.seed();
+    expect(await sites.seed()).toBe(0);
+    const admin = { Authorization: `Bearer ${await login()}` };
+    const s = (await http().post('/sites').set(admin).send({ name: 'Champ de Laarich', code: 'LAR', kind: 'field', operator: 'SITEP', lat: 31.42, lng: 9.31 }).expect(201)).body;
+    expect((await http().patch(`/sites/${s.id}`).set(admin).send({ operator: '', name: 'Laarich' }).expect(200)).body).toMatchObject({ name: 'Laarich', operator: null, code: 'LAR' });
+    await http().post('/sites').set(admin).send({ name: 'LAARICH', kind: 'field', lat: 31, lng: 9 }).expect(409);
+
+    const u = await users.create({ fullName: 'Insp Site', email: 'site-insp@test.tn', password: 'Permis@2026', role: Role.Inspector, siteIds: [s.id] });
+    const insp = { Authorization: `Bearer ${(await http().post('/auth/login').send({ email: 'site-insp@test.tn', password: 'Permis@2026' })).body.accessToken}` };
+    const well = (await http().post(`/sites/${s.id}/zones`).set(admin).send({ name: 'Puits L-1', kind: 'well' }).expect(201)).body.zones[0].id;
+    const tank = (await http().post(`/sites/${s.id}/zones`).set(admin).send({ name: 'Bac', kind: 'tank' }).expect(201)).body.zones.find((z: any) => z.name === 'Bac').id;
+    const renamed = (await http().patch(`/sites/${s.id}/zones/${well}`).set(admin).send({ name: 'Puits L-2', kind: 'well' }).expect(200)).body;
+    expect(renamed.zones.map((z: any) => [z.id, z.name])).toEqual([[tank, 'Bac'], [well, 'Puits L-2']]); // mêmes identifiants
+    const inc = (await http().post('/incidents').set(insp).send({ title: 'Fuite', severity: 'high', siteId: s.id, zoneId: well, submit: true }).expect(201)).body;
+    expect(inc.zoneName).toBe('Puits L-2');
+
+    const png = require('fs').readFileSync(require('path').join(__dirname, 'files/portrait-texte.png'));
+    const plan = (await http().post(`/sites/${s.id}/plan`).set(admin).attach('file', png, 'plan.png').expect(200)).body.plan;
+    await http().get(plan.url).set(insp).expect(200);
+    const laid = (await http().put(`/sites/${s.id}/layout`).set(admin).send({ zones: [{ id: well, x: 0.25, y: 0.75 }], markers: [{ kind: 'assembly', x: 0.5, y: 0.5 }] }).expect(200)).body;
+    expect(laid.zones.find((z: any) => z.id === well)).toMatchObject({ x: 0.25, y: 0.75 });
+    expect(laid.markers).toEqual([{ kind: 'assembly', label: '', x: 0.5, y: 0.5 }]);
+
+    const o = (await http().get(`/sites/${s.id}/overview`).set(admin).expect(200)).body;
+    expect(o).toMatchObject({ incidents: { open: 1 }, byZone: [{ zoneId: well, total: 1, serious: 1 }, { zoneId: tank, total: 0 }], people: { team: [{ id: String(u._id) }] }, score: { current: { score: 90 } } });
+    expect((await http().get('/sites/scores').set(admin).expect(200)).body.sites.find((x: any) => x.siteId === s.id).current.score).toBe(90);
+
+    await http().delete(`/sites/${s.id}/zones/${well}`).set(admin).expect(200);
+    expect((await http().get(`/incidents/${inc.id}`).set(insp).expect(200)).body.zoneName).toBe('Puits L-2');
+    expect((await http().post(`/sites/${s.id}/close`).set(admin).send({ reason: 'Fin du champ' }).expect(200)).body).toMatchObject({ active: false, closedReason: 'Fin du champ' });
+    expect((await http().get('/sites').set(insp)).body.some((x: any) => x.id === s.id)).toBe(false);
+    expect((await http().post(`/sites/${s.id}/reopen`).set(admin).expect(200)).body.active).toBe(true);
+    expect((await http().delete(`/sites/${s.id}/plan`).set(admin).expect(200)).body).toMatchObject({ plan: null, markers: [] });
+  });
 });

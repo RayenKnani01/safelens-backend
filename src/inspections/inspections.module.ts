@@ -25,5 +25,6 @@ import { InspectionsService } from './inspections.service';
   ],
   controllers: [InspectionsController],
   providers: [InspectionsService, StorageService],
+  exports: [MongooseModule],
 })
 export class InspectionsModule {}

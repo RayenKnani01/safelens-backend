@@ -37,6 +37,10 @@ export class CreateIncidentDto {
   @IsOptional() @IsMongoId()
   siteId?: string;
 
+  /** Zone du site ; null pour l'enlever. */
+  @IsOptional() @IsMongoId()
+  zoneId?: string | null;
+
   @IsOptional() @IsDateString()
   occurredAt?: string;
 
@@ -71,6 +75,10 @@ export class UpdateIncidentDto {
   @IsOptional() @IsMongoId()
   siteId?: string;
 
+  /** Zone du site ; null pour l'enlever. */
+  @IsOptional() @IsMongoId()
+  zoneId?: string | null;
+
   @IsOptional() @IsDateString()
   occurredAt?: string;
 }
@@ -96,6 +104,9 @@ export class ListIncidentsQuery {
 
   @IsOptional() @IsMongoId()
   siteId?: string;
+
+  @IsOptional() @IsMongoId()
+  zoneId?: string;
 
   /** Recherche dans la référence, le titre et la description. */
   @IsOptional() @IsString() @MaxLength(100)

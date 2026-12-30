@@ -145,6 +145,10 @@ export class AiDraft {
   @Prop({ type: Types.ObjectId, ref: 'Site', default: null })
   suggestedSiteId: Types.ObjectId | null;
 
+  /** Zone de ce site citée dans la note (« puits EB-12 »). */
+  @Prop({ type: Types.ObjectId, default: null })
+  suggestedZoneId: Types.ObjectId | null;
+
   /** Champs gardés tels que proposés par l'IA (traçabilité). */
   @Prop({ type: [String], default: [] })
   acceptedFields: string[];
@@ -197,6 +201,10 @@ export class Incident {
 
   @Prop({ type: Types.ObjectId, ref: 'Site', default: null, index: true })
   siteId: Types.ObjectId | null;
+
+  /** Zone du site ; le lieu en clair précise l'équipement. */
+  @Prop({ type: Types.ObjectId, default: null })
+  zoneId: Types.ObjectId | null;
 
   @Prop({ type: Types.ObjectId, ref: 'User', required: true, index: true })
   reporterId: Types.ObjectId;

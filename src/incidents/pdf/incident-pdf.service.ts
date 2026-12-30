@@ -52,7 +52,7 @@ export class IncidentPdfService extends PdfSheet {
     // Informations
     const facts: [string, string][] = [
       ['Type', TYPE[i.type]], ['Statut', STATUS[i.status]],
-      ['Site', latin(i.siteName) || '-'], ['Lieu', latin(i.place) || '-'],
+      ['Site', latin(i.siteName) || '-'], ['Lieu', latin([i.zoneName, i.place].filter(Boolean).join(' - ')) || '-'],
       ["Date de l'incident", fmtDate(i.occurredAt)], ['Déclarant', latin(i.reporter?.fullName) || '-'],
       ['Position GPS', i.location ? `${i.location.lat.toFixed(5)}, ${i.location.lng.toFixed(5)}` : '-'],
       ['Créé le', fmtDate(i.createdAt)],
