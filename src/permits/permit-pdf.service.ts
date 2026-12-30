@@ -57,7 +57,7 @@ export class PermitPdfService extends PdfSheet {
     pdf.moveDown(0.4);
     this.badge(pdf, latin(PERMIT_STATUS_LABELS[p.status]), COLOR[p.status]);
     pdf.moveDown(0.8);
-    this.grid(pdf, [['Site', latin(p.siteName) || '-'], ['Lieu exact', latin(p.place)], ['Début', fmtDate(p.startAt)], ['Fin de validité', fmtDate(p.endAt)]], L);
+    this.grid(pdf, [['Site', latin(p.siteName) || '-'], ['Lieu exact', latin([p.zoneName, p.place].filter(Boolean).join(' - '))], ['Début', fmtDate(p.startAt)], ['Fin de validité', fmtDate(p.endAt)]], L);
     pdf.y = Math.max(pdf.y, 110 + qr + 22);
     this.grid(pdf, [
       ['Responsable des travaux', latin(p.holder?.fullName) || '-'], ['Demandeur', latin(p.requester?.fullName) || '-'],

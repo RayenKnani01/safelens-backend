@@ -117,6 +117,22 @@ One emergency at a time per site: a second SOS joins the first one, and a real S
 2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top
 priority) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
 
+## Sites
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /sites` | all | open sites with their zones. `?all=1` adds the closed ones (not for inspectors) |
+| `POST /sites`, `PATCH /sites/:id` | admin | name, code, kind, region, operator, exact position |
+| `GET /sites/:id/closing`, `POST /sites/:id/close {reason}`, `POST /sites/:id/reopen` | admin | closing is refused during an emergency or while a permit is running. The history stays |
+| `GET /sites/:id`, `GET /sites/:id/overview` | all (inspectors: their own sites) | site card; incidents, actions, permits, inspections, weather, PPE, people, score and reports per zone |
+| `POST /sites/:id/zones`, `PATCH`, `DELETE /sites/:id/zones/:zoneId` | admin, HSE, supervisor of the site | wells, tanks, workshop, living quarters... A removed zone stays readable on old reports |
+| `GET /sites/:id/plan`, `POST` (`file`), `DELETE` | read: people of the site; write: same as zones | JPEG or PNG, 8 MB. Cleaned and kept in private storage |
+| `PUT /sites/:id/layout {zones, markers}` | same as zones | places on the plan, from 0 to 1: zones, assembly points, exits, extinguishers, first aid, showers, emergency stops |
+| `GET /sites/scores?months` | all but inspectors | safety score of each site, month by month, with what took points away |
+| `PATCH /incidents/:id/zone {zoneId}` | admin, HSE, supervisor of the site | puts a zone on a report already sent, old ones included |
+
+The score starts at 100 each month; the rules are in `src/site-board/site-score.ts`. Low incidents and near misses never cost a point, so that reporting is never punished.
+**The points are a proposal to be confirmed by ETAP**, and a large site reports more than a small one: compare a site mostly with itself.
+
 ## Weather
 | Endpoint | Who | What |
 |---|---|---|

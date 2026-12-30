@@ -1,5 +1,7 @@
 import { OfflineModule } from '../src/offline/offline.module';
 import { Site } from '../src/sites/site.schema';
+import { SiteBoardController } from '../src/site-board/site-board.controller';
+import { SiteBoardService } from '../src/site-board/site-board.service';
 import { SitesController } from '../src/sites/sites.controller';
 import { SitesService } from '../src/sites/sites.service';
 import { AppSettings } from '../src/settings/app-settings.schema';
@@ -226,7 +228,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
     settings: new FakeModel<AppSettings>(),
     incidents: new FakeModel<Incident>(() => ({ history: [], media: [], aiDraft: { status: 'none' }, location: null, siteId: null, clientUuid: null, weather: null, weatherTries: 0 }) as unknown as Partial<Incident>),
     counters: new FakeModel<Counter>(),
-    sites: new FakeModel<Site>({ active: true, approximate: true } as Partial<Site>),
+    sites: new FakeModel<Site>(() => ({ active: true, approximate: true, closedAt: null, closedReason: '', seedKey: null, zones: [], plan: null, markers: [] }) as unknown as Partial<Site>),
     actions: new FakeModel<CorrectiveAction>(() => ({ history: [], proof: null, completedAt: null, verifiedAt: null, overdueNotifiedAt: null, escalatedAt: null }) as unknown as Partial<CorrectiveAction>),
     phoneAlerts: new FakeModel<PhoneAlert>({ enabled: true } as Partial<PhoneAlert>),
     notifications: new FakeModel<Notification>({ readAt: null } as Partial<Notification>),
@@ -255,7 +257,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       OfflineModule,
     ],
-    controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, SiteBoardController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       ProfilePhotosService,
@@ -281,6 +283,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       { provide: getModelToken(Counter.name), useValue: models.counters },
       { provide: getModelToken(Site.name), useValue: models.sites },
       SitesService,
+      SiteBoardService,
       SettingsService,
       { provide: getModelToken(AppSettings.name), useValue: models.settings },
       ActionsService,

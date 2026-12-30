@@ -7,7 +7,7 @@ import { Role } from '../common/role.enum';
 import { SettingsService } from '../settings/settings.service';
 import { SitesService } from '../sites/sites.service';
 import { CreateUserDto, UpdateUserDto } from './dto/user.dto';
-import { AccountStatus, isUsable, User, UserDocument } from './user.schema';
+import { AccountStatus, isUsable, User, UserDocument, userSiteIds } from './user.schema';
 import { UserMap } from './users.lookup';
 
 @Injectable()
@@ -117,7 +117,7 @@ export class UsersService {
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) (user as any)[k] = v;
     const wanted = siteIds ?? (siteId ? [siteId] : undefined);
     if (wanted) {
-      user.siteIds = await this.checkSites(wanted);
+      user.siteIds = await this.checkSites(wanted, userSiteIds(user));
       user.siteId = user.siteIds[0] ?? null;
     }
     return user.save().catch((e) => {
@@ -126,12 +126,12 @@ export class UsersService {
     });
   }
 
-  /** Sites existants et en nombre permis. */
-  async checkSites(ids: string[]): Promise<Types.ObjectId[]> {
+  /** Sites existants et en nombre permis. [had] : déjà les siens ; il les garde même si l'un d'eux a fermé. */
+  async checkSites(ids: string[], had: string[] = []): Promise<Types.ObjectId[]> {
     if (!ids.length) return [];
     const { maxSitesPerUser } = await this.settings.get();
     if (ids.length > maxSitesPerUser) throw new BadRequestException(`Maximum ${maxSitesPerUser} site(s) par personne`);
-    for (const id of ids) if (!(await this.sites.exists(id))) throw new BadRequestException('Site inconnu ou désactivé');
+    for (const id of ids) if (!had.includes(id) && !(await this.sites.exists(id))) throw new BadRequestException('Site inconnu ou désactivé');
     return ids.map((id) => new Types.ObjectId(id));
   }
 

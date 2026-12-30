@@ -47,6 +47,8 @@ export interface PermitResponse {
   siteId: string;
   siteName: string | null;
   place: string;
+  zoneId: string | null;
+  zoneName: string | null;
   startAt: Date;
   endAt: Date;
   requester: UserRef | null;
@@ -128,6 +130,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     const rule = ruleOf(dto.type);
     if (!(await this.sites.exists(dto.siteId))) throw new BadRequestException('Site inconnu ou désactivé');
+    if (dto.zoneId && !(await this.sites.hasZone(dto.siteId, dto.zoneId))) throw new BadRequestException('Zone inconnue sur ce site');
     const now = new Date();
     const { startAt, endAt } = times(dto, now);
     const holderId = dto.holderId ?? user.id;
@@ -140,7 +143,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
 
     const doc = await this.permits.create({
       reference: await this.nextReference(now.getFullYear()),
-      type: dto.type, title: dto.title, description: dto.description ?? '', siteId: new Types.ObjectId(dto.siteId), place: dto.place,
+      type: dto.type, title: dto.title, description: dto.description ?? '', siteId: new Types.ObjectId(dto.siteId), place: dto.place, zoneId: dto.zoneId ? new Types.ObjectId(dto.zoneId) : null,
       startAt, endAt, requesterId: new Types.ObjectId(user.id), holderId: holder._id, company: dto.company ?? '', workers,
       isolations: dto.isolations ?? '', status: S.Requested,
       checks: [...rule.checks.map(blank), ...extra.map((text, i) => blank({ key: `extra_${i + 1}`, text, critical: true }))],
@@ -509,7 +512,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private where(doc: PermitDocument) {
-    return [doc.reference, this.sites.name(String(doc.siteId)), doc.place, `${hour(doc.startAt)} – ${hour(doc.endAt)}`].filter(Boolean).join(' · ');
+    return [doc.reference, this.sites.name(String(doc.siteId)), this.sites.zoneName(doc.zoneId), doc.place, `${hour(doc.startAt)} – ${hour(doc.endAt)}`].filter(Boolean).join(' · ');
   }
 
   private notifyParties(doc: PermitDocument, n: Omit<NotifyInput, 'targetId'>, except?: string) {
@@ -547,7 +550,7 @@ export class PermitsService implements OnApplicationBootstrap, OnModuleDestroy {
     const rule = ruleOf(d.type);
     return {
       id: String(d._id), reference: d.reference, type: d.type, title: d.title, description: d.description ?? '',
-      siteId: String(d.siteId), siteName: this.sites.name(String(d.siteId)), place: d.place, startAt: d.startAt, endAt: d.endAt,
+      siteId: String(d.siteId), siteName: this.sites.name(String(d.siteId)), place: d.place, zoneId: d.zoneId ? String(d.zoneId) : null, zoneName: this.sites.zoneName(d.zoneId), startAt: d.startAt, endAt: d.endAt,
       requester: userRef(map, d.requesterId), holder: userRef(map, d.holderId), company: d.company ?? '', workers: [...d.workers],
       isolations: d.isolations ?? '', status: d.status, overdue: d.status === S.Expired && !!d.startedAt,
       waitingFor: d.status === S.Requested ? 'supervisor' : d.status === S.HseReview ? 'hse' : null,

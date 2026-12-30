@@ -6,6 +6,7 @@ import { Role } from '../common/role.enum';
 import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { AuthUser } from '../common/decorators';
+import { decidesOn } from '../common/site-scope';
 import { SitesService } from '../sites/sites.service';
 import { IncidentWeatherResponse, WeatherService } from '../weather/weather.service';
 import { UsersService } from '../users/users.service';
@@ -40,6 +41,8 @@ export interface IncidentResponse {
   place: string;
   siteId: string | null;
   siteName: string | null;
+  zoneId: string | null;
+  zoneName: string | null;
   reporter: UserRef | null;
   occurredAt: Date;
   createdAt: Date;
@@ -52,6 +55,8 @@ export interface IncidentResponse {
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
   allowedTransitions: { to: IncidentStatus; commentRequired: boolean }[];
   canEdit: boolean;
+  /** Un responsable du site peut préciser la zone d'un rapport envoyé. */
+  canSetZone: boolean;
 }
 
 export interface MediaResponse {
@@ -84,6 +89,8 @@ export interface AiDraftResponse {
   missingFields: string[];
   suggestedSiteId: string | null;
   suggestedSiteName: string | null;
+  suggestedZoneId: string | null;
+  suggestedZoneName: string | null;
   /** Médias (photos, notes) pris en compte par cette analyse. */
   analyzedMedia: string[];
 }
@@ -170,6 +177,7 @@ export class IncidentsService {
     if (q.type) filter.type = q.type;
     if (q.siteId) filter.siteId = new Types.ObjectId(q.siteId);
     else if (q.mySites) filter.siteId = { $in: (user.siteIds ?? []).map((id) => new Types.ObjectId(id)) };
+    if (q.zoneId) filter.zoneId = new Types.ObjectId(q.zoneId);
     if (q.from || q.to) {
       filter.occurredAt = {};
       if (q.from) filter.occurredAt.$gte = new Date(q.from);
@@ -204,7 +212,8 @@ export class IncidentsService {
     }
     const history = [{ at: now, by: reporterId, from: null, to: IncidentStatus.Draft }];
     if (dto.submit) this.assertComplete(dto.title);
-    if (dto.siteId) await this.assertSite(dto.siteId);
+    if (dto.siteId) await this.assertSite(dto.siteId, occurredAt);
+    const zoneId = await this.zoneOn(dto.siteId, dto.zoneId);
     if (dto.submit) history.push({ at: now, by: reporterId, from: IncidentStatus.Draft as any, to: IncidentStatus.Submitted });
 
     const doc = await this.incidents.create({
@@ -217,6 +226,7 @@ export class IncidentsService {
       location: dto.location ? { type: 'Point', coordinates: [dto.location.lng, dto.location.lat] } : null,
       place: dto.place?.trim() ?? '',
       siteId: dto.siteId ? new Types.ObjectId(dto.siteId) : null,
+      zoneId,
       reporterId,
       occurredAt,
       clientUuid: dto.clientUuid ?? null,
@@ -232,12 +242,15 @@ export class IncidentsService {
     if (!this.canEdit(doc, user)) {
       throw new ForbiddenException('Seul le déclarant peut modifier un brouillon ou un rapport renvoyé');
     }
-    const { location, siteId, occurredAt, ...rest } = dto;
-    if (siteId) await this.assertSite(siteId);
+    const { location, siteId, zoneId, occurredAt, ...rest } = dto;
+    if (siteId && siteId !== String(doc.siteId)) await this.assertSite(siteId, occurredAt ? new Date(occurredAt) : doc.occurredAt);
+    const otherSite = !!siteId && siteId !== String(doc.siteId);
+    const zone = zoneId !== undefined || otherSite ? await this.zoneOn(siteId ?? (doc.siteId ? String(doc.siteId) : undefined), zoneId) : doc.zoneId;
     // Seuls les champs envoyés changent (une clé « undefined » effacerait la valeur).
     for (const [k, v] of Object.entries(rest)) if (v !== undefined) (doc as any)[k] = v;
     if (location) doc.location = { type: 'Point', coordinates: [location.lng, location.lat] };
     if (siteId) doc.siteId = new Types.ObjectId(siteId);
+    doc.zoneId = zone ?? null; // celle d'un autre site n'aurait plus de sens
     if (occurredAt) doc.occurredAt = new Date(occurredAt);
     doc.embeddingStale = true; // l'assistant recalculera son vecteur
     const moved = !!(location || siteId || occurredAt);
@@ -245,6 +258,20 @@ export class IncidentsService {
     await doc.save();
     if (moved) void this.keepWeather(doc);
     return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  /** Classement, pas contenu : un responsable du site précise la zone, même longtemps après l'envoi. */
+  async setZone(user: AuthUser, id: string, zoneId: string | null): Promise<IncidentResponse> {
+    const doc = await this.findVisible(user, id);
+    if (!this.canSetZone(doc, user)) throw new ForbiddenException('La zone est précisée par un responsable du site');
+    doc.zoneId = await this.zoneOn(String(doc.siteId), zoneId);
+    doc.embeddingStale = true;
+    await doc.save();
+    return this.toResponse(doc, await this.lookupUsers([doc]), user);
+  }
+
+  private canSetZone(doc: IncidentDocument, user: AuthUser): boolean {
+    return !!doc.siteId && doc.status !== IncidentStatus.Draft && (user.role === Role.Admin || decidesOn(user, doc.siteId));
   }
 
   async transition(user: AuthUser, id: string, dto: TransitionDto): Promise<IncidentResponse> {
@@ -358,8 +385,14 @@ export class IncidentsService {
 
   // ---------- outils ----------
 
-  private async assertSite(id: string) {
-    if (!(await this.sites.exists(id))) throw new BadRequestException('Site inconnu ou inactif');
+  private async assertSite(id: string, when: Date) {
+    if (!(await this.sites.wasOpen(id, when))) throw new BadRequestException('Site inconnu ou fermé');
+  }
+
+  private async zoneOn(siteId: string | null | undefined, zoneId: string | null | undefined): Promise<Types.ObjectId | null> {
+    if (!zoneId) return null;
+    if (!siteId || !(await this.sites.hasZone(siteId, zoneId))) throw new BadRequestException('Zone inconnue sur ce site');
+    return new Types.ObjectId(zoneId);
   }
 
   /** Un rapport envoyé doit avoir un titre. */
@@ -414,19 +447,22 @@ export class IncidentsService {
       place: d.place,
       siteId: d.siteId ? String(d.siteId) : null,
       siteName: this.sites.name(d.siteId ? String(d.siteId) : null),
+      zoneId: d.zoneId ? String(d.zoneId) : null,
+      zoneName: this.sites.zoneName(d.zoneId),
       reporter: userRef(map, d.reporterId),
       occurredAt: d.occurredAt,
       createdAt: (d as any).createdAt,
       updatedAt: (d as any).updatedAt,
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
-      aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id)),
+      aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id), (id) => this.sites.zoneName(id)),
       weather: toWeather(d.weather),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,
         commentRequired: !!r.commentRequired,
       })),
       canEdit: this.canEdit(d, user),
+      canSetZone: this.canSetZone(d, user),
     };
   }
 }
@@ -455,6 +491,7 @@ export function toMediaResponse(incidentId: string, m: MediaItem): MediaResponse
 export function toAiDraftResponse(
   a: Incident['aiDraft'] | undefined,
   siteName: (id: string | null) => string | null = () => null,
+  zoneName: (id: unknown) => string | null = () => null,
 ): AiDraftResponse {
   return {
     status: a?.status ?? 'none',
@@ -472,6 +509,8 @@ export function toAiDraftResponse(
     missingFields: a?.missingFields ?? [],
     suggestedSiteId: a?.suggestedSiteId ? String(a.suggestedSiteId) : null,
     suggestedSiteName: siteName(a?.suggestedSiteId ? String(a.suggestedSiteId) : null),
+    suggestedZoneId: a?.suggestedZoneId ? String(a.suggestedZoneId) : null,
+    suggestedZoneName: zoneName(a?.suggestedZoneId),
     analyzedMedia: (a?.analyzedMedia ?? []).map(String),
   };
 }

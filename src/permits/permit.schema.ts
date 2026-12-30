@@ -71,6 +71,8 @@ export class Permit {
   @Prop({ default: '' }) description: string;
   @Prop({ type: Types.ObjectId, required: true, index: true }) siteId: Types.ObjectId;
   @Prop({ required: true, trim: true }) place: string;
+  /** Zone du site, si elle a été choisie ; `place` donne l'équipement. */
+  @Prop({ type: Types.ObjectId, default: null }) zoneId: Types.ObjectId | null;
   @Prop({ type: Date, required: true }) startAt: Date;
   @Prop({ type: Date, required: true, index: true }) endAt: Date;
   @Prop({ type: Types.ObjectId, required: true, index: true }) requesterId: Types.ObjectId;

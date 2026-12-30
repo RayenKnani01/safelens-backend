@@ -88,7 +88,7 @@ export class AiDraftService {
   private empty(): Partial<AiDraft> {
     return {
       status: 'none', error: null, detections: [], detectionRan: false, proposal: null, suggestedSeverity: null,
-      missingFields: [], suggestedSiteId: null,
+      missingFields: [], suggestedSiteId: null, suggestedZoneId: null,
       riskScore: null, riskReason: null, model: null, generatedAt: null, acceptedAt: null, acceptedBy: null, acceptedFields: [], analyzedMedia: [],
     };
   }
@@ -182,6 +182,8 @@ export class AiDraftService {
       }
       if (!(proposal.place ?? '').trim()) proposal.place = siteShortName(site.name);
     }
+    const where = doc.siteId ? String(doc.siteId) : site?.id;
+    const zone = where ? await this.sites.matchZone(where, `${transcript} ${proposal.place ?? ''} ${doc.place ?? ''}`).catch(() => null) : null;
     const missing = new Set<string>((proposal.missing ?? []).filter((f: string) => ['type', 'place', 'severity', 'description'].includes(f)));
     // La gravité vient toujours de la matrice de risque dès qu'il y a une observation.
     if (transcript.trim() || detections.length) missing.delete('severity');
@@ -204,6 +206,7 @@ export class AiDraftService {
         riskReason: risk.reason,
         missingFields: [...missing],
         suggestedSiteId: site ? new Types.ObjectId(site.id) : null,
+        suggestedZoneId: zone ? new Types.ObjectId(zone.id) : null,
         model,
         generatedAt: new Date(),
         analyzedMedia: (doc.media ?? []).map((m) => m._id),
