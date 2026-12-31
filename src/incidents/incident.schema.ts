@@ -164,9 +164,9 @@ export class PlanSpot {
 /** Évacuation décidée par l'analyse du rapport. */
 @Schema({ _id: false })
 export class AutoEvacuation {
-  /** needs_site : on ne sait pas quel site vider ; skipped : rapport ancien, ou site déjà en évacuation. */
-  @Prop({ type: String, enum: ['needs_site', 'counting', 'started', 'cancelled', 'skipped'], required: true })
-  status: 'needs_site' | 'counting' | 'started' | 'cancelled' | 'skipped';
+  /** asking : la personne décide (site inconnu, ou rapport ancien) ; skipped : le site évacue déjà. */
+  @Prop({ type: String, enum: ['asking', 'counting', 'started', 'cancelled', 'skipped'], required: true })
+  status: 'asking' | 'counting' | 'started' | 'cancelled' | 'skipped';
   @Prop({ type: String, enum: EmergencyKind, required: true }) kind: EmergencyKind;
   /** Moment du départ. */
   @Prop({ type: Date, default: null }) at: Date | null;

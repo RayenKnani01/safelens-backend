@@ -115,7 +115,8 @@ describe('Automatic evacuation', () => {
   it('asks which site when it cannot know, then counts', async () => {
     settings({ autoEvacuationDelay: 30 });
     const id = await report('Il y a le feu au bac 3', {}, 'deux');
-    expect((await read(id, 'deux')).evacuation).toMatchObject({ status: 'needs_site', siteId: null });
+    expect((await read(id, 'deux')).evacuation).toMatchObject({ status: 'asking', siteId: null });
+    expect((await http().get('/incidents/evacuation/mine').set(as('deux')).expect(200)).body.map((i: any) => i.id)).toEqual([id]);
     await decide('deux', id, { action: 'now' }).expect(400);
     const e = (await decide('deux', id, { action: 'site', siteId: String(other._id) }).expect(200)).body.evacuation;
     expect(e).toMatchObject({ status: 'counting', siteName: other.name });
@@ -124,9 +125,7 @@ describe('Automatic evacuation', () => {
     expect((await read(await report('Il y a le feu au bac 3', {}, 'sami'))).evacuation).toMatchObject({ status: 'counting', siteName: site.name });
   });
 
-  it('does nothing for a missing helmet, an old report, or when the administrator turned it off', async () => {
-    const old = await report('Il y a le feu au bac 3', { siteId: String(site._id), occurredAt: new Date(Date.now() - 3600_000).toISOString() });
-    expect((await read(old)).evacuation.status).toBe('skipped');
+  it('does nothing for a missing helmet, or when the administrator turned it off', async () => {
     settings({ autoEvacuation: false });
     expect((await read(await report('Il y a le feu au bac 3'))).evacuation).toBeNull();
     settings({});
@@ -134,6 +133,21 @@ describe('Automatic evacuation', () => {
     const helmet = await report('Un ouvrier sans casque');
     expect((await read(helmet)).evacuation).toBeNull();
     await decide('sami', helmet, { action: 'now' }).expect(400); // un inspecteur ne vide pas un site sans danger reconnu
+  });
+
+  it('never starts by itself for an old report: the person decides', async () => {
+    settings({ autoEvacuationDelay: 0.1 });
+    const old = (min: number) => report('Il y a le feu au bac 3', { siteId: String(site._id), occurredAt: new Date(Date.now() - min * 60_000).toISOString() });
+    const [no, yes, late] = [await old(30), await old(30), await old(90)];
+    await wait(300);
+    expect(await active()).toEqual([]);
+    expect((await read(no)).evacuation).toMatchObject({ status: 'asking', siteName: site.name });
+    expect((await http().get('/incidents/evacuation/mine').set(as('sami'))).body).toEqual([]); // arrivé tard : pas d'écran surprise
+    await decide('sami', no, { action: 'cancel' }).expect(200);
+    expect(await inbox('hse')).toEqual([]); // rien n'allait partir
+    await decide('sami', late, { action: 'now' }).expect(400);
+    await decide('sami', yes, { action: 'now' }).expect(200);
+    expect(await active()).toHaveLength(1);
   });
 
   it('turns an open SOS into an evacuation, and leaves an evacuation already running alone', async () => {

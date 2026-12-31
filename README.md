@@ -131,8 +131,8 @@ answered "safe" are asked again. Phones that have DerrickSafe open ring and show
 **Automatic evacuation.** When the analysis of a report finds a danger that spreads (fire, smoke, gas, critical leak) with a high or critical severity, the
 server counts down (15 s, `PATCH /settings {autoEvacuationDelay}`) and evacuates the site, even if the phone is lost meanwhile. The reporter cancels, starts at
 once or says which site with `POST /incidents/:id/evacuation {action: cancel | now | site, siteId?}`; a cancelled one is told to the managers. Exits within a fifth of the plan's
-width of the danger zone are closed; the farthest always stays open. Never for a missing helmet, a fall or a spill, a danger said to be over, a drill, or a report older than
-10 minutes. `PATCH /settings {autoEvacuation: false}` turns it off. The rule is in `incidents/ai/evacuation-rule.ts`.
+width of the danger zone are closed; the farthest always stays open. Never for a missing helmet, a fall or a spill, a danger said to be over or a drill. A report older than
+10 minutes, or from an unknown site, only asks the reporter (`asking`; `GET /incidents/evacuation/mine`). `PATCH /settings {autoEvacuation: false}` turns it off. The rule is in `incidents/ai/evacuation-rule.ts`.
 
 One emergency at a time per site: a second SOS joins the first one, and a real SOS ends a drill. People who have not answered are called again every
 2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top

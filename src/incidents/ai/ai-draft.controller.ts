@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, Roles } from '../../common/decorators';
 import { REPORTER_ROLES } from '../incident.enums';
@@ -32,12 +32,18 @@ export class AiDraftController {
 @ApiTags('ai')
 @ApiBearerAuth()
 @Roles(...REPORTER_ROLES)
-@Controller('incidents/:id/evacuation')
+@Controller('incidents')
 export class AutoEvacuationController {
   constructor(private readonly evacuation: AutoEvacuationService, private readonly incidents: IncidentsService) {}
 
+  /** Mes rapports qui vont faire évacuer un site, ou qui attendent ma réponse. */
+  @Get('evacuation/mine')
+  async mine(@CurrentUser() user: AuthUser) {
+    return Promise.all((await this.evacuation.mine(user)).map((id) => this.incidents.get(user, id)));
+  }
+
   /** Annuler, lancer tout de suite, ou dire quel site évacuer. */
-  @Post()
+  @Post(':id/evacuation')
   @HttpCode(200)
   async decide(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: EvacuationDto) {
     await this.evacuation.decide(user, id, dto.action, dto.siteId);

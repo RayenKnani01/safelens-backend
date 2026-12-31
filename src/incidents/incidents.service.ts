@@ -52,7 +52,7 @@ export interface IncidentResponse {
   aiDraft: AiDraftResponse;
   /** Évacuation décidée par l'analyse ; null s'il n'y en a pas. */
   evacuation: {
-    status: 'needs_site' | 'counting' | 'started' | 'cancelled' | 'skipped'; kind: string; siteId: string | null; siteName: string | null;
+    status: 'asking' | 'counting' | 'started' | 'cancelled' | 'skipped'; kind: string; siteId: string | null; siteName: string | null;
     /** Compté ici : l'heure du téléphone peut être fausse. */
     secondsLeft: number; avoid: { x: number; y: number }[]; emergencyId: string | null;
   } | null;

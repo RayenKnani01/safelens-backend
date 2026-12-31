@@ -18,8 +18,10 @@ import { AutoEvacuation, Incident, IncidentDocument } from '../incident.schema';
 import { MediaKind, TranscriptStatus } from '../media/media.types';
 import { dangerToEvacuate, exitsNear } from './evacuation-rule';
 
-/** Un rapport écrit hors ligne et analysé plus tard ne vide pas un site : le danger a pu passer. */
+/** Au-delà, rien ne part tout seul : un rapport écrit hors ligne arrive tard, le danger a pu passer. La personne décide. */
 const TOO_OLD_MS = 10 * 60_000;
+/** Au-delà, ce rapport ne fait plus évacuer du tout. */
+const LAST_CALL_MS = 60 * 60_000;
 
 const KIND_TEXT: Record<EmergencyKind, string> = { unknown: 'danger', fire: 'feu', gas: 'gaz', injury: 'blessé', other: 'fuite grave' };
 
@@ -56,7 +58,7 @@ export class AutoEvacuationService implements OnApplicationBootstrap, OnModuleDe
   async consider(id: string): Promise<void> {
     const doc = await this.incidents.findById(id).exec();
     if (!doc || doc.status !== IncidentStatus.Draft || !doc.aiDraft?.proposal) return;
-    if (doc.evacuation && doc.evacuation.status !== 'needs_site') return;
+    if (doc.evacuation && doc.evacuation.status !== 'asking') return;
     const rules = await this.settings.get();
     if (!rules.autoEvacuation) return;
     const said = (doc.media ?? []).filter((m) => m.kind === MediaKind.Audio && m.transcript?.status === TranscriptStatus.Done).map((m) => m.transcript.text).join(' ');
@@ -66,9 +68,8 @@ export class AutoEvacuationService implements OnApplicationBootstrap, OnModuleDe
       written: [p.title, p.description, ...(Array.isArray(p.hazards) ? p.hazards : [])].filter(Boolean).join(' '),
     });
     if (!kind) return;
-    if (Date.now() - doc.occurredAt.getTime() > TOO_OLD_MS) return this.set(id, { status: 'skipped', kind });
     const siteId = await this.siteOf(doc);
-    if (!siteId) return this.set(id, { status: 'needs_site', kind });
+    if (!siteId || Date.now() - doc.occurredAt.getTime() > TOO_OLD_MS) return this.set(id, { status: 'asking', kind, siteId: siteId ? new Types.ObjectId(siteId) : null });
     await this.count(id, kind, siteId, rules.autoEvacuationDelay);
   }
 
@@ -82,7 +83,7 @@ export class AutoEvacuationService implements OnApplicationBootstrap, OnModuleDe
     if (!e || e.status === 'skipped') throw new BadRequestException('Aucune évacuation prévue pour ce rapport');
     if (e.status === 'started') throw new ConflictException('L’évacuation est déjà lancée : terminez-la depuis l’alerte');
     if (action === 'cancel') return this.cancel(doc, user);
-    if (Date.now() - doc.occurredAt.getTime() > 6 * TOO_OLD_MS) throw new BadRequestException('Ce rapport est trop ancien. Lancez l’évacuation depuis « Urgence ».');
+    if (Date.now() - doc.occurredAt.getTime() > LAST_CALL_MS) throw new BadRequestException('Ce rapport est trop ancien. Lancez l’évacuation depuis « Urgence ».');
     if (!where) throw new BadRequestException({ statusCode: 400, code: 'site_needed', message: 'Indiquez le site' });
     if (!(await this.sites.exists(where))) throw new BadRequestException('Site inconnu ou désactivé');
     if (action === 'site') return this.count(id, e.kind, where, (await this.settings.get()).autoEvacuationDelay);
@@ -90,11 +91,19 @@ export class AutoEvacuationService implements OnApplicationBootstrap, OnModuleDe
     await this.fire(id);
   }
 
+  /** Mon rapport attend une réponse : l'écran s'ouvre même si j'ai quitté le formulaire. */
+  async mine(user: AuthUser): Promise<string[]> {
+    const docs = await this.incidents.find({ reporterId: new Types.ObjectId(user.id), 'evacuation.status': { $in: ['counting', 'asking'] } }).exec();
+    // Une question sans réponse vieillit avec le rapport ; un compte à rebours, jamais.
+    return docs.filter((d) => d.evacuation!.status === 'counting' || (d.status === IncidentStatus.Draft && Date.now() - d.occurredAt.getTime() < TOO_OLD_MS)).map((d) => String(d._id));
+  }
+
   private async cancel(doc: IncidentDocument, user: AuthUser) {
     const id = String(doc._id), e = doc.evacuation!;
     this.stop(id);
     if (e.status === 'cancelled') return;
     await this.set(id, { ...plain(e), status: 'cancelled', by: new Types.ObjectId(user.id) });
+    if (e.status !== 'counting') return; // rien n'allait partir : le rapport suit son chemin normal
     // Un responsable sait toujours qu'un danger grave a été signalé, et par qui il a été écarté.
     const name = (await this.users.findById(user.id))?.fullName ?? '';
     const n = {
