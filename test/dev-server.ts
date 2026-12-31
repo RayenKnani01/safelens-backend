@@ -20,7 +20,13 @@ import { dayOf } from '../src/weather/weather.rules';
 import { createTestApp } from './test-app';
 
 (async () => {
-  const { app, mail, models, weather } = await createTestApp();
+  const { app, ai, transcriber, mail, models, weather } = await createTestApp();
+  // DANGER=fire : chaque analyse trouve un feu, pour essayer l'évacuation automatique.
+  if (process.env.DANGER === 'fire') {
+    transcriber.text = 'Il y a le feu au pied du bac 3.';
+    ai.detections = [{ label: 'fire', confidence: 0.91, box: [0.2, 0.2, 0.4, 0.4] }];
+    ai.proposal = { ...ai.proposal, title: 'Feu au pied du bac 3', description: 'Des flammes au pied du bac 3.', type: 'fire', probability: 4, consequence: 5, hazards: ['Incendie'], actions: ['Évacuer la zone'] };
+  }
   // Météo inventée : un été dans le Sud, du vent demain, une tempête de sable après-demain.
   weather.enabled = true;
   const today = Date.parse(dayOf(new Date()));
