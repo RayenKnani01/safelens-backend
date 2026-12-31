@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { Role } from '../common/role.enum';
+import { LiveHub, LiveTopic } from '../live/live.hub';
 import { UsersService } from '../users/users.service';
 import { Notification, NotificationKind } from './notification.schema';
 import { PhoneAlertsService } from './phone-alerts.service';
@@ -37,6 +38,7 @@ export class NotificationsService {
     @InjectModel(Notification.name) private readonly notifications: Model<Notification>,
     private readonly users: UsersService,
     private readonly phones: PhoneAlertsService,
+    private readonly live: LiveHub,
   ) {}
 
   /** Notifie des utilisateurs (sauf l'auteur de l'action). Ne fait jamais échouer l'action métier. */
@@ -48,6 +50,7 @@ export class NotificationsService {
         userId: new Types.ObjectId(id), kind: n.kind, title: n.title, body: n.body ?? '',
         incidentId: toId(n.incidentId), actionId: toId(n.actionId), targetId: toId(n.targetId), readAt: null,
       })));
+      this.live.changed(liveTopics(n.kind), ids); // y compris quand personne n'a cliqué : relances, météo, échéances
       void this.phones.send(ids, n.kind); // en parallèle : l'action de l'utilisateur n'attend pas ntfy
     } catch (e) {
       this.log.warn(`Notification non enregistrée : ${(e as Error).message}`);
@@ -114,4 +117,12 @@ function toResponse(d: any): NotificationResponse {
     read: !!d.readAt,
     createdAt: d.createdAt,
   };
+}
+
+/** Une notification annonce un changement : la liste et l'écran concerné se relisent. */
+function liveTopics(kind: NotificationKind): LiveTopic[] {
+  const k = String(kind);
+  const about: LiveTopic | null = k.startsWith('emergency') ? 'emergencies' : k.startsWith('permit') ? 'permits' : k.startsWith('inspection') ? 'inspections' : k.startsWith('ppe') ? 'ppe'
+    : k.startsWith('action') ? 'actions' : k.startsWith('incident') ? 'incidents' : k.startsWith('weather') ? 'weather' : k.startsWith('account') ? 'users' : null;
+  return about ? ['notifications', about] : ['notifications'];
 }

@@ -1,21 +1,13 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { JwtService } from '@nestjs/jwt';
 import { IS_PUBLIC, ROLES } from '../common/decorators';
 import { Role } from '../common/role.enum';
-import { isUsable, userSiteIds } from '../users/user.schema';
-import { UsersService } from '../users/users.service';
-import { SessionsService } from './sessions.service';
+import { AccessService } from './access.service';
 
 /** Global : toute route exige un JWT valide, sauf @Public(). */
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
-  constructor(
-    private readonly reflector: Reflector,
-    private readonly jwt: JwtService,
-    private readonly users: UsersService,
-    private readonly sessions: SessionsService,
-  ) {}
+  constructor(private readonly reflector: Reflector, private readonly access: AccessService) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, [ctx.getHandler(), ctx.getClass()]);
@@ -25,18 +17,11 @@ export class JwtAuthGuard implements CanActivate {
     const [scheme, token] = (req.headers.authorization ?? '').split(' ');
     if (scheme?.toLowerCase() !== 'bearer' || !token) throw this.denied();
 
-    let payload: { sub: string; sid?: string };
-    try {
-      payload = await this.jwt.verifyAsync(token);
-    } catch {
-      throw this.denied();
-    }
-    // Relit le compte et la session : un compte désactivé, un rôle modifié ou une déconnexion à distance s'applique immédiatement.
-    const [user, session] = await Promise.all([this.users.findById(payload.sub), this.sessions.find(payload.sid, payload.sub)]);
-    if (!user || !session || !isUsable(user)) throw this.denied();
-    req.user = { id: String(user._id), role: user.role, siteIds: userSiteIds(user) };
-    req.userDoc = user;
-    req.sid = payload.sid;
+    const who = await this.access.identify(token);
+    if (!who) throw this.denied();
+    req.user = who.user;
+    req.userDoc = who.doc;
+    req.sid = who.sid;
     return true;
   }
 

@@ -87,9 +87,13 @@ describe('DerrickSafe API', () => {
     });
   });
 
-  describe('users (admin only)', () => {
-    it.each([Role.Inspector, Role.Supervisor, Role.HseManager, Role.Viewer])('refuses %s', async (role) => {
+  describe('users', () => {
+    it.each([Role.Inspector, Role.Viewer])('refuses %s', async (role) => {
       await http().get('/users').set(await authHeader(role)).expect(403);
+    });
+
+    it.each([Role.Inspector, Role.Supervisor, Role.HseManager, Role.Viewer])('does not let %s create an account with a password', async (role) => {
+      await http().post('/users').set(await authHeader(role)).send({ fullName: 'X Y', email: 'x@test.tn', password: 'Secret@123' }).expect(403);
     });
 
     it('creates active users who can log in', async () => {

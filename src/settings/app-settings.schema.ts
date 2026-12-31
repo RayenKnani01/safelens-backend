@@ -3,6 +3,7 @@ import { DEFAULT_WIND_LIMIT } from '../weather/weather.rules';
 
 /** Nombre de sites qu'un employé peut couvrir tant que l'administrateur n'a rien choisi. */
 export const DEFAULT_MAX_SITES = 4;
+export const DEFAULT_EVACUATION_DELAY = 15;
 
 /** Réglages de la plateforme : un seul document (`_id: 'app'`). */
 @Schema({ versionKey: false, timestamps: true })
@@ -24,6 +25,14 @@ export class AppSettings {
   /** Rafales (km/h) au-delà desquelles DerrickSafe déconseille le levage et le travail en hauteur. */
   @Prop({ default: DEFAULT_WIND_LIMIT, min: 20, max: 72 })
   windLimit: number;
+
+  /** L'analyse d'un rapport peut faire évacuer un site (feu, fumée, gaz, fuite critique). */
+  @Prop({ default: true })
+  autoEvacuation: boolean;
+
+  /** Secondes laissées au déclarant pour l'annuler. */
+  @Prop({ default: DEFAULT_EVACUATION_DELAY, min: 5, max: 60 })
+  autoEvacuationDelay: number;
 }
 
 export const AppSettingsSchema = SchemaFactory.createForClass(AppSettings);

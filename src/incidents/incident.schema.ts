@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
+import { EmergencyKind } from '../emergencies/emergency.schema';
 import { IncidentStatus, IncidentType, Severity } from './incident.enums';
 import { MediaKind, TranscriptStatus } from './media/media.types';
 
@@ -154,6 +155,29 @@ export class AiDraft {
   acceptedFields: string[];
 }
 
+@Schema({ _id: false })
+export class PlanSpot {
+  @Prop({ required: true }) x: number;
+  @Prop({ required: true }) y: number;
+}
+
+/** Évacuation décidée par l'analyse du rapport. */
+@Schema({ _id: false })
+export class AutoEvacuation {
+  /** asking : la personne décide (site inconnu, ou rapport ancien) ; skipped : le site évacue déjà. */
+  @Prop({ type: String, enum: ['asking', 'counting', 'started', 'cancelled', 'skipped'], required: true })
+  status: 'asking' | 'counting' | 'started' | 'cancelled' | 'skipped';
+  @Prop({ type: String, enum: EmergencyKind, required: true }) kind: EmergencyKind;
+  /** Moment du départ. */
+  @Prop({ type: Date, default: null }) at: Date | null;
+  @Prop({ type: Types.ObjectId, default: null }) siteId: Types.ObjectId | null;
+  /** Issues trop proches du danger. */
+  @Prop({ type: [SchemaFactory.createForClass(PlanSpot)], default: [] }) avoid: PlanSpot[];
+  @Prop({ type: Types.ObjectId, default: null }) emergencyId: Types.ObjectId | null;
+  /** Qui l'a annulée. */
+  @Prop({ type: Types.ObjectId, default: null }) by: Types.ObjectId | null;
+}
+
 /** Météo au moment et à l'endroit du signalement (Open-Meteo), avec les niveaux de DerrickSafe de 0 à 3. */
 @Schema({ _id: false })
 export class IncidentWeather {
@@ -240,6 +264,9 @@ export class Incident {
 
   @Prop({ type: AiDraft, default: () => ({ status: 'none' }) })
   aiDraft: AiDraft;
+
+  @Prop({ type: SchemaFactory.createForClass(AutoEvacuation), default: null })
+  evacuation: AutoEvacuation | null;
 }
 
 export type IncidentDocument = HydratedDocument<Incident>;

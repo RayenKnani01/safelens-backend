@@ -9,7 +9,9 @@ import { IncidentType } from '../incident.enums';
 import { AiDraft, Incident, IncidentDocument } from '../incident.schema';
 import { IncidentResponse, IncidentsService } from '../incidents.service';
 import { MediaKind, TranscriptStatus } from '../media/media.types';
+import { LiveHub } from '../../live/live.hub';
 import { AcceptAiDraftDto } from './ai-draft.dto';
+import { AutoEvacuationService } from './auto-evacuation.service';
 import { suggestSeverity } from './risk-matrix';
 
 const TYPES = Object.values(IncidentType) as string[];
@@ -42,6 +44,8 @@ export class AiDraftService {
     private readonly storage: StorageService,
     private readonly ai: AiClientService,
     private readonly sites: SitesService,
+    private readonly evacuation: AutoEvacuationService,
+    private readonly live: LiveHub,
   ) {}
 
   /** Lance la génération en arrière-plan ; le client relit l'incident pour suivre aiDraft.status. */
@@ -94,19 +98,26 @@ export class AiDraftService {
   }
 
   private run(id: string) {
-    const job = this.generate(id).catch(async (e) => {
+    const job = this.generate(id).then(() => this.told(id), async (e) => {
       const unavailable = e instanceof AiUnavailableError;
       this.log.warn(`Brouillon IA ${unavailable ? 'indisponible' : 'échoué'} (${id}) : ${e.message}`);
       await this.save(id, (d) => {
         d.aiDraft.status = unavailable ? 'unavailable' : 'failed';
         d.aiDraft.error = String(e.message).slice(0, 300);
       }).catch(() => undefined);
+      await this.told(id);
     });
     this.running.add(job);
     job.finally(() => {
       this.running.delete(job);
       if (this.rerun.delete(id)) this.restart(id);
     });
+  }
+
+  /** Le téléphone du déclarant n'attend pas sa prochaine question pour montrer l'analyse. */
+  private async told(id: string) {
+    const doc = await this.incidents.findById(id).exec().catch(() => null);
+    if (doc) this.live.changed('incidents', [String(doc.reporterId)]);
   }
 
   /** Nouvelle génération après l'ajout d'un média pendant la précédente. */
@@ -197,7 +208,8 @@ export class AiDraftService {
     await this.save(id, (d) => {
       d.aiDraft = {
         ...this.empty(),
-        status: 'done',
+        // « done » vient après la décision d'évacuer : le téléphone qui lit l'analyse voit aussi le compte à rebours.
+        status: 'pending',
         detections,
         detectionRan,
         proposal,
@@ -211,6 +223,10 @@ export class AiDraftService {
         generatedAt: new Date(),
         analyzedMedia: (doc.media ?? []).map((m) => m._id),
       } as AiDraft;
+    });
+    await this.evacuation.consider(id).catch((e) => this.log.error(`Évacuation automatique (${id}) : ${(e as Error).message}`));
+    await this.save(id, (d) => {
+      d.aiDraft.status = 'done';
     });
   }
 
