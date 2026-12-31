@@ -40,6 +40,15 @@ export class EmergencyPerson {
 }
 export const EmergencyPersonSchema = SchemaFactory.createForClass(EmergencyPerson);
 
+/** Issue de secours du plan, recopiée ici : le plan peut changer après l'alerte. */
+@Schema({ _id: false })
+export class AvoidedExit {
+  @Prop({ default: '' }) label: string;
+  @Prop({ required: true }) x: number;
+  @Prop({ required: true }) y: number;
+}
+export const AvoidedExitSchema = SchemaFactory.createForClass(AvoidedExit);
+
 @Schema({ _id: false })
 export class EmergencyEvent {
   @Prop({ required: true }) event: string;
@@ -59,6 +68,10 @@ export class Emergency {
   @Prop({ default: false }) drill: boolean;
   @Prop({ type: String, enum: EmergencyKind, default: EmergencyKind.Unknown }) kind: EmergencyKind;
   @Prop({ default: '' }) message: string;
+  /** Tout le monde doit sortir : évacuation, exercice, ou SOS suivi d'une évacuation. */
+  @Prop({ default: false }) evacuate: boolean;
+  /** Issues à ne pas prendre. Les autres issues du plan sont proposées à tout le monde. */
+  @Prop({ type: [AvoidedExitSchema], default: [] }) avoid: AvoidedExit[];
   @Prop({ default: true, index: true }) active: boolean;
 
   @Prop({ type: Types.ObjectId, required: true }) startedBy: Types.ObjectId;
