@@ -13,6 +13,7 @@
     "seed:history": "ts-node src/database/seed-history.ts",
     "seed:permits": "ts-node src/database/seed-permits.ts",
     "seed:ppe": "ts-node src/database/seed-ppe.ts",
+    "seed:plan": "ts-node src/database/seed-plan.ts",
     "voice:get": "node scripts/voice-models.mjs",
     "mail:setup": "node scripts/mail-setup.mjs",
     "reset-password": "ts-node src/database/reset-password.ts",

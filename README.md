@@ -157,6 +157,9 @@ breathing set) that cannot be handed over once its check is overdue. Stock and i
 the last 90 days of hand-overs with what is left; missing-PPE reports (AI detections and text) are shown next to the stock. Life and check intervals
 come from public guidance (manufacturers, HSE INDG367 and HSG53, OSHA); ETAP must confirm them. `npm run seed:ppe` adds a demo stock.
 
+`npm run seed:plan` adds a site called TEST with a real, public evacuation plan (a building in Dresden, CC BY-SA 4.0, see `demo/CREDITS.md`)
+and its safety signs, so the plan can be tried during a drill. It is not an oil site: close it from its page when it is no longer needed.
+
 ## Structure
 ```
 src/
