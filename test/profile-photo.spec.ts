@@ -93,11 +93,11 @@ describe('photo de profil', () => {
     expect(kept(sami.id)).toHaveLength(1);
   });
 
-  it('l’administrateur peut la retirer ; les autres non ; tout est tracé', async () => {
-    const [sami, sup, admin] = [await signIn('sami'), await signIn('sup', Role.Supervisor), await signIn('admin', Role.Admin)];
+  it('celui qui gère le compte peut la retirer ; un collègue non ; tout est tracé', async () => {
+    const [sami, autre, admin] = [await signIn('sami'), await signIn('amira'), await signIn('admin', Role.Admin)];
     const { photo } = (await send(sami.auth, phone).expect(200)).body;
     expect((await http().get('/users').set(admin.auth).expect(200)).body.find((u: any) => u.id === sami.id).photo).toBe(photo);
-    await http().delete(`/users/${sami.id}/photo`).set(sup.auth).expect(403);
+    await http().delete(`/users/${sami.id}/photo`).set(autre.auth).expect(403);
     expect((await http().delete(`/users/${sami.id}/photo`).set(admin.auth).expect(200)).body).toMatchObject({ id: sami.id, photo: null });
     expect(kept(sami.id)).toHaveLength(0);
     await new Promise((r) => setTimeout(r, 20));

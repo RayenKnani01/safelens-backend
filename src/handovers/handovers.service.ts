@@ -7,6 +7,7 @@ import { AuthUser } from '../common/decorators';
 import { Role } from '../common/role.enum';
 import { UploadedFileLike } from '../incidents/media/media.service';
 import { MAX_UPLOAD_BYTES, normalizeMime, SPOKEN_LANGUAGES } from '../incidents/media/media.types';
+import { LiveHub } from '../live/live.hub';
 import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { SitesService } from '../sites/sites.service';
@@ -51,6 +52,7 @@ export class HandoversService {
     private readonly notifications: NotificationsService,
     private readonly sites: SitesService,
     private readonly users: UsersService,
+    private readonly live: LiveHub,
   ) {}
 
   async create(user: AuthUser, file: UploadedFileLike | undefined, siteId?: string, language?: string): Promise<HandoverResponse> {
@@ -93,6 +95,7 @@ export class HandoversService {
       this.log.warn(`Passation ${id} : ${doc.error}`);
     }
     await doc.save();
+    this.live.changed('handovers');
     if (doc.status === HandoverStatus.Ready) {
       const site = this.sites.name(doc.siteId ? String(doc.siteId) : null);
       await this.notifications.notifyRoles([Role.Supervisor, Role.HseManager, Role.Inspector], {

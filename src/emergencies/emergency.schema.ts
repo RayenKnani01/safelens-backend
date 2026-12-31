@@ -70,6 +70,8 @@ export class Emergency {
   @Prop({ default: '' }) message: string;
   /** Tout le monde doit sortir : évacuation, exercice, ou SOS suivi d'une évacuation. */
   @Prop({ default: false }) evacuate: boolean;
+  /** Lancée par l'analyse d'un rapport, sans décision d'un responsable. */
+  @Prop({ default: false }) auto: boolean;
   /** Issues à ne pas prendre. Les autres issues du plan sont proposées à tout le monde. */
   @Prop({ type: [AvoidedExitSchema], default: [] }) avoid: AvoidedExit[];
   @Prop({ default: true, index: true }) active: boolean;

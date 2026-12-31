@@ -4,6 +4,7 @@ import { randomUUID } from 'crypto';
 import { Model, Types } from 'mongoose';
 import { AuthUser } from '../../common/decorators';
 import { StorageService } from '../../storage/storage.service';
+import { LiveHub } from '../../live/live.hub';
 import { TranscriptionService } from '../../transcription/transcription.service';
 import { Incident, IncidentDocument, MediaItem } from '../incident.schema';
 import { IncidentsService, MediaResponse, toMediaResponse } from '../incidents.service';
@@ -27,6 +28,7 @@ export class MediaService {
     private readonly incidentsService: IncidentsService,
     private readonly storage: StorageService,
     private readonly transcription: TranscriptionService,
+    private readonly live: LiveHub,
   ) {}
 
   async upload(user: AuthUser, incidentId: string, file: UploadedFileLike | undefined, language?: string): Promise<MediaResponse> {
@@ -139,11 +141,14 @@ export class MediaService {
     job.finally(() => this.running.delete(job));
   }
 
-  private setTranscript(incidentId: string, mediaId: Types.ObjectId, t: MediaItem['transcript']) {
-    return this.withRetry(incidentId, (d) => {
+  private async setTranscript(incidentId: string, mediaId: Types.ObjectId, t: MediaItem['transcript']) {
+    let reporter = '';
+    await this.withRetry(incidentId, (d) => {
+      reporter = String(d.reporterId);
       const item = d.media.find((m) => String(m._id) === String(mediaId));
       if (item) item.transcript = t;
     });
+    this.live.changed('incidents', [reporter]);
   }
 
   /** Relit l'incident et applique la modification ; réessaie si un autre envoi l'a modifié entre-temps. */

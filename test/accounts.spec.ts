@@ -554,15 +554,22 @@ describe('comptes, codes et sessions', () => {
       await http().delete('/users/nimporte').set(h).expect(404);
     });
 
-    it('réserve la gestion des comptes à l’administrateur', async () => {
+    it('réserve la gestion des comptes à ceux qui en gèrent, et les réglages à l’administrateur', async () => {
       const u = await add('a@test.tn', Role.HseManager);
       const h = bearer((await login('a@test.tn')).body.accessToken);
+      await add('i@test.tn');
+      const inspector = bearer((await login('i@test.tn')).body.accessToken);
       for (const path of ['invite', `${u._id}/approve`, `${u._id}/reject`, `${u._id}/unlock`, `${u._id}/logout`, `${u._id}/reset-totp`]) {
-        await http().post(`/users/${path}`).set(h).send({}).expect(403);
+        await http().post(`/users/${path}`).set(inspector).send({}).expect(403);
+        // Sur son propre compte ou un compte de son rang, un responsable HSE ne peut rien.
+        if (path !== 'invite') await http().post(`/users/${path}`).set(h).send(path.endsWith('approve') ? { role: 'inspector' } : {}).expect(403);
       }
+      await http().get('/users').set(inspector).expect(403);
+      await http().get('/users/rights').set(inspector).expect(403);
       await http().delete(`/users/${u._id}`).set(h).expect(403);
       await http().patch(`/users/${u._id}`).set(h).send({ role: 'admin' }).expect(403);
       await http().get(`/users/${u._id}/departure`).set(h).expect(403);
+      await http().post('/users').set(h).send({ fullName: 'X Y', email: 'x@test.tn', password: PASS }).expect(403);
       await http().post('/settings/test-mail').set(h).send({ to: 'x@mail.com' }).expect(403);
     });
 

@@ -14,7 +14,10 @@ import { IncidentsController } from './incidents.controller';
 import { Incident, IncidentSchema } from './incident.schema';
 import { IncidentsService } from './incidents.service';
 import { MediaController } from './media/media.controller';
-import { AiDraftController } from './ai/ai-draft.controller';
+import { AiDraftController, AutoEvacuationController } from './ai/ai-draft.controller';
+import { EmergenciesModule } from '../emergencies/emergencies.module';
+import { SettingsModule } from '../settings/settings.module';
+import { AutoEvacuationService } from './ai/auto-evacuation.service';
 import { AiDraftService } from './ai/ai-draft.service';
 import { AiClientService } from '../ai/ai-client.service';
 import { MediaService } from './media/media.service';
@@ -28,14 +31,16 @@ import { TranscriptionService } from '../transcription/transcription.service';
     UsersModule,
     NotificationsModule,
     WeatherModule,
+    EmergenciesModule,
+    SettingsModule,
     MongooseModule.forFeature([
       { name: Incident.name, schema: IncidentSchema },
       { name: Counter.name, schema: CounterSchema },
       { name: CorrectiveAction.name, schema: ActionSchema },
     ]),
   ],
-  controllers: [IncidentsController, MediaController, AiDraftController, ActionsController],
-  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AiClientService, ActionsService, IncidentPdfService, StatsService, IncidentsExportService],
+  controllers: [IncidentsController, MediaController, AiDraftController, AutoEvacuationController, ActionsController],
+  providers: [IncidentsService, MediaService, StorageService, TranscriptionService, AiDraftService, AutoEvacuationService, AiClientService, ActionsService, IncidentPdfService, StatsService, IncidentsExportService],
   exports: [IncidentsService, StatsService, MongooseModule],
 })
 export class IncidentsModule {}

@@ -8,6 +8,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { SecurityModule } from '../security/security.module';
 import { SettingsModule } from '../settings/settings.module';
 import { UsersModule } from '../users/users.module';
+import { LiveGateway } from '../live/live.gateway';
+import { AccessService } from './access.service';
 import { AccountsController } from './accounts.controller';
 import { AccountsService } from './accounts.service';
 import { AuthCode, AuthCodeSchema } from './auth-code.schema';
@@ -44,6 +46,8 @@ import { SessionsService } from './sessions.service';
     AccountsService,
     CodesService,
     SessionsService,
+    AccessService,
+    LiveGateway,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

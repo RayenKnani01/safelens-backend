@@ -10,6 +10,7 @@ import { DeparturesModule } from './departures/departures.module';
 import { EmergenciesModule } from './emergencies/emergencies.module';
 import { HandoversModule } from './handovers/handovers.module';
 import { InspectionsModule } from './inspections/inspections.module';
+import { LiveModule } from './live/live.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { IncidentsModule } from './incidents/incidents.module';
 import { OfflineModule } from './offline/offline.module';
@@ -28,6 +29,7 @@ import { UsersModule } from './users/users.module';
       inject: [ConfigService],
       useFactory: (c: ConfigService) => ({ uri: c.getOrThrow<string>('mongodbUri') }),
     }),
+    LiveModule,
     SettingsModule,
     SitesModule,
     UsersModule,

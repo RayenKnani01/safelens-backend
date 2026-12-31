@@ -30,11 +30,22 @@ Optional, against a real database. It is **wiped**, so its name must contain `te
 | `POST /auth/invitation/accept` | public | `{email, code, password}` |
 | `GET/PATCH /auth/me`, `/me/password`, `/me/email`, `/me/totp/*`, `/me/sessions` | logged in | profile, authenticator app, connected devices |
 | `POST/DELETE /auth/me/photo` | logged in | own profile photo (field `file`, JPEG or PNG, 3 MB max). Position, device and date are removed from the file before it is stored |
-| `GET /users/:id/photo`, `DELETE /users/:id/photo` | logged in, admin | see someone's photo; the admin can remove one |
-| `GET /users`, `PATCH /users/:id` | admin | accounts: name, address, language, role, sites, activation. A new address is announced to both addresses, and verified by the next code |
-| `GET /users/:id/departure`, `DELETE /users/:id {successorId?}` | admin | deletes an account for good. `departure` says what it holds. Open actions and inspections go to `successorId`; a permit in progress blocks. Sign-in, address and sessions disappear; the name stays in signed reports |
-| `POST /users/invite`, `/users/:id/approve · reject · unlock · logout · reset-totp` | admin | decisions and help |
+| `GET /users/:id/photo`, `DELETE /users/:id/photo` | logged in, managers | see someone's photo; whoever manages the account can remove it |
+| `GET /users`, `/users/rights`, `PATCH /users/:id` | managers | the accounts you manage, each with what you `can` do; accounts: name, address, language, role, sites, activation. A new address is announced to both addresses, and verified by the next code |
+| `GET /users/:id/departure`, `DELETE /users/:id {successorId?}` | admin, hse_manager | deletes an account for good. `departure` says what it holds. Open actions and inspections go to `successorId`; a permit in progress blocks. Sign-in, address and sessions disappear; the name stays in signed reports |
+| `POST /users/invite`, `/users/:id/approve · reject · unlock · logout` | managers | decisions and help |
+| `POST /users`, `/users/:id/reset-totp` | admin | account with a password; lost phone |
 | `GET/PATCH /settings`, `POST /settings/test-mail` | admin | sign-up open or closed, accepted e-mail domains, sending test |
+
+Who manages whom (`users/user-rights.service.ts`): nobody can change their own rights or give a role above their own.
+
+| | sees and edits | can give | e-mail address, authenticator | delete |
+|---|---|---|---|---|
+| admin | everyone | every role | yes | yes |
+| hse_manager | inspectors, supervisors, viewers | those roles | no | yes |
+| supervisor | inspectors of their sites, account requests for an inspector | inspector, on their own sites | no | only an invitation |
+
+A supervisor adds or removes only their own sites, and cannot turn off someone who also works elsewhere. A supervisor without any site follows them all.
 
 Rules: 6-digit codes, 10 minutes, 5 tries, used once, stored as a keyed hash. 5 wrong passwords lock the sign-in for 15 minutes;
 a trusted device has its own counter, so a stranger cannot lock the owner out. A token stops working as soon as its session is closed.
@@ -117,9 +128,20 @@ before real use. `npm run seed:permits` adds four permits of the day for a demo.
 `evacuate` says whether everyone has to leave. An evacuation launched while an SOS is open turns that SOS into an evacuation: people who had
 answered "safe" are asked again. Phones that have DerrickSafe open ring and show the exits; a closed app stays silent.
 
+**Automatic evacuation.** When the analysis of a report finds a danger that spreads (fire, smoke, gas, critical leak) with a high or critical severity, the
+server counts down (15 s, `PATCH /settings {autoEvacuationDelay}`) and evacuates the site, even if the phone is lost meanwhile. The reporter cancels, starts at
+once or says which site with `POST /incidents/:id/evacuation {action: cancel | now | site, siteId?}`; a cancelled one is told to the managers. Exits within a fifth of the plan's
+width of the danger zone are closed; the farthest always stays open. Never for a missing helmet, a fall or a spill, a danger said to be over, a drill, or a report older than
+10 minutes. `PATCH /settings {autoEvacuation: false}` turns it off. The rule is in `incidents/ai/evacuation-rule.ts`.
+
 One emergency at a time per site: a second SOS joins the first one, and a real SOS ends a drill. People who have not answered are called again every
 2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top
 priority) carry no name and no place. **This does not replace the site's alarm, radio or emergency plan**: it needs a network and a charged phone.
+
+## Live updates
+`ws://host:3000/live`. First message: `{"token": "<JWT>"}`, within 5 seconds; the server answers `{"ready": true}`, then `{"changed": ["incidents", "actions"]}` each time
+something may have changed. It never sends the data: the apps read it again through the API, so its rights apply. Close code 4401: sign in again; 4429: more than 10 devices.
+Topics: incidents, actions, inspections, permits, ppe, handovers, sites, users, emergencies, notifications, settings, weather, me.
 
 ## Sites
 | Endpoint | Who | What |
@@ -176,6 +198,7 @@ src/
   transcription/ client of the Whisper service
   permits/     permit-to-work rules, workflow, PDF
   emergencies/ SOS, roll call, drills
+  live/        WebSocket: tells the apps what to read again
   weather/     forecast per site, alerts, safer times
   sites/       site schema
   database/    seed script + demo data

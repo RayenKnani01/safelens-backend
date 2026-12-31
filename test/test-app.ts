@@ -26,6 +26,7 @@ import { setupApp } from '../src/setup';
 import { User } from '../src/users/user.schema';
 import { UsersController } from '../src/users/users.controller';
 import { ProfilePhotosService } from '../src/users/profile-photos.service';
+import { UserRightsService } from '../src/users/user-rights.service';
 import { UsersService } from '../src/users/users.service';
 import { mkdtempSync } from 'fs';
 import { tmpdir } from 'os';
@@ -34,7 +35,8 @@ import { MediaController } from '../src/incidents/media/media.controller';
 import { MediaService } from '../src/incidents/media/media.service';
 import { StorageService } from '../src/storage/storage.service';
 import { TranscriptionResult, TranscriptionService } from '../src/transcription/transcription.service';
-import { AiDraftController } from '../src/incidents/ai/ai-draft.controller';
+import { AiDraftController, AutoEvacuationController } from '../src/incidents/ai/ai-draft.controller';
+import { AutoEvacuationService } from '../src/incidents/ai/auto-evacuation.service';
 import { AiDraftService } from '../src/incidents/ai/ai-draft.service';
 import { AiClientService, AiUnavailableError, ReportProposal } from '../src/ai/ai-client.service';
 import { FakeModel } from './fake-model';
@@ -76,6 +78,9 @@ import { PpeIssue, PpeStock, PpeUnit } from '../src/ppe/ppe.schema';
 import { PpeService } from '../src/ppe/ppe.service';
 import { DeparturesController } from '../src/departures/departures.controller';
 import { DeparturesService } from '../src/departures/departures.service';
+import { AccessService } from '../src/auth/access.service';
+import { LiveGateway } from '../src/live/live.gateway';
+import { LiveModule } from '../src/live/live.module';
 import { AccountsController } from '../src/auth/accounts.controller';
 import { AccountsService } from '../src/auth/accounts.service';
 import { AuthCode } from '../src/auth/auth-code.schema';
@@ -256,16 +261,20 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       ConfigModule.forRoot({ isGlobal: true, load: [config], ignoreEnvFile: true }),
       JwtModule.register({ secret: 'test-secret', signOptions: { expiresIn: '1h' } }),
       OfflineModule,
+      LiveModule,
     ],
-    controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, SitesController, SiteBoardController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
+    controllers: [HealthController, AuthController, AccountsController, DeparturesController, UsersController, IncidentsController, MediaController, AiDraftController, AutoEvacuationController, SitesController, SiteBoardController, ActionsController, NotificationsController, InspectionsController, HandoversController, EmergenciesController, PermitsController, PpeController, WeatherController, AssistantController, AuditController, SettingsController],
     providers: [
       UsersService,
       ProfilePhotosService,
+      UserRightsService,
       AuthService,
       AccountsService,
       DeparturesService,
       CodesService,
       SessionsService,
+      AccessService,
+      LiveGateway,
       ThrottleService,
       { provide: MailService, useValue: mail },
       { provide: getModelToken(AuthCode.name), useValue: models.codes },
@@ -277,6 +286,7 @@ export async function createTestApp(opts: { storageDir?: string } = {}) {
       StorageService,
       { provide: TranscriptionService, useValue: transcriber },
       AiDraftService,
+      AutoEvacuationService,
       { provide: AiClientService, useValue: ai },
       { provide: getModelToken(User.name), useValue: models.users },
       { provide: getModelToken(Incident.name), useValue: models.incidents },

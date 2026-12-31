@@ -50,6 +50,12 @@ export interface IncidentResponse {
   history: { at: Date; by: UserRef | null; from: IncidentStatus | null; to: IncidentStatus; comment?: string }[];
   media: MediaResponse[];
   aiDraft: AiDraftResponse;
+  /** Évacuation décidée par l'analyse ; null s'il n'y en a pas. */
+  evacuation: {
+    status: 'needs_site' | 'counting' | 'started' | 'cancelled' | 'skipped'; kind: string; siteId: string | null; siteName: string | null;
+    /** Compté ici : l'heure du téléphone peut être fausse. */
+    secondsLeft: number; avoid: { x: number; y: number }[]; emergencyId: string | null;
+  } | null;
   /** Météo à cet endroit et à ce moment ; null si elle est inconnue. */
   weather: IncidentWeatherResponse | null;
   /** Statuts vers lesquels l'utilisateur courant peut faire passer l'incident. */
@@ -456,6 +462,11 @@ export class IncidentsService {
       history: d.history.map((h) => ({ at: h.at, by: userRef(map, h.by), from: h.from, to: h.to, comment: h.comment })),
       media: (d.media ?? []).map((m) => toMediaResponse(String(d._id), m)),
       aiDraft: toAiDraftResponse(d.aiDraft, (id) => this.sites.name(id), (id) => this.sites.zoneName(id)),
+      evacuation: d.evacuation ? {
+        status: d.evacuation.status, kind: d.evacuation.kind, siteId: d.evacuation.siteId ? String(d.evacuation.siteId) : null, siteName: this.sites.name(d.evacuation.siteId ? String(d.evacuation.siteId) : null),
+        secondsLeft: d.evacuation.status === 'counting' && d.evacuation.at ? Math.max(0, Math.round((d.evacuation.at.getTime() - Date.now()) / 100) / 10) : 0,
+        avoid: (d.evacuation.avoid ?? []).map(({ x, y }) => ({ x, y })), emergencyId: d.evacuation.emergencyId ? String(d.evacuation.emergencyId) : null,
+      } : null,
       weather: toWeather(d.weather),
       allowedTransitions: TRANSITIONS.filter((r) => r.from === d.status && this.allowed(r, d, user)).map((r) => ({
         to: r.to,

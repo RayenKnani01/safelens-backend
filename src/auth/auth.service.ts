@@ -209,7 +209,8 @@ export class AuthService {
       email: doc.email, fullName: d.fullName, passwordHash: d.passwordHash, role: d.role, language: d.language,
       requestNote: d.note, status: AccountStatus.Pending, isActive: false, emailVerifiedAt: new Date(),
     });
-    await this.notifications.notifyRoles([Role.Admin], {
+    // Le responsable HSE peut valider aussi, sauf une demande de son propre rôle.
+    await this.notifications.notifyRoles(user.role === Role.HseManager ? [Role.Admin] : [Role.Admin, Role.HseManager], {
       kind: NotificationKind.AccountRequested, title: 'Demande de compte', body: `${user.fullName} · ${user.email}`, targetId: user._id,
     });
     const admins = (await this.users.list(Role.Admin)).filter(isUsable).map((a) => a.email);

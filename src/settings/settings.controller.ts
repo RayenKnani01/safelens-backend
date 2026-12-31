@@ -24,6 +24,12 @@ export class UpdateSettingsDto {
   /** Rafales, en km/h. 72 est la limite des grues à tour : on ne peut pas aller au-delà. */
   @IsOptional() @IsInt() @Min(20) @Max(72)
   windLimit?: number;
+
+  @IsOptional() @IsBoolean()
+  autoEvacuation?: boolean;
+
+  @IsOptional() @IsInt() @Min(5) @Max(60)
+  autoEvacuationDelay?: number;
 }
 
 export class TestMailDto {

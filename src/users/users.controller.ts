@@ -1,11 +1,14 @@
 import { Body, Controller, Get, Param, ParseEnumPipe, Post, Query, Res, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Response } from 'express';
-import { Roles } from '../common/decorators';
+import { AuthUser, CurrentUser, Roles } from '../common/decorators';
 import { Role } from '../common/role.enum';
 import { CreateUserDto } from './dto/user.dto';
+import { MailService } from '../mail/mail.service';
+import { SettingsService } from '../settings/settings.service';
 import { ThrottleService } from '../security/throttle.service';
 import { ProfilePhotosService } from './profile-photos.service';
+import { MANAGERS, UserRightsService } from './user-rights.service';
 import { isUsable, toAdminResponse, userSiteIds } from './user.schema';
 import { UsersService } from './users.service';
 
@@ -18,13 +21,25 @@ export class UsersController {
     private readonly users: UsersService,
     private readonly throttle: ThrottleService,
     private readonly photos: ProfilePhotosService,
+    private readonly rights: UserRightsService,
+    private readonly settings: SettingsService,
+    private readonly mail: MailService,
   ) {}
 
+  /** Les comptes que la personne connectée gère, avec ce qu'elle peut faire sur chacun. */
+  @Roles(...MANAGERS)
   @ApiQuery({ name: 'role', enum: Role, required: false })
   @Get()
-  async list(@Query('role', new ParseEnumPipe(Role, { optional: true })) role?: Role) {
+  async list(@CurrentUser() me: AuthUser, @Query('role', new ParseEnumPipe(Role, { optional: true })) role?: Role) {
     const [users, locked] = await Promise.all([this.users.list(role), this.throttle.lockedEmails()]);
-    return users.map((u) => toAdminResponse(u, locked.get(u.email) ?? null));
+    return users.filter((u) => this.rights.sees(me, u)).map((u) => ({ ...toAdminResponse(u, locked.get(u.email) ?? null), can: this.rights.of(me, u) }));
+  }
+
+  /** Rôles et sites que la personne connectée peut donner (`sites` null = tous), et si un e-mail peut partir. */
+  @Roles(...MANAGERS)
+  @Get('rights')
+  async mine(@CurrentUser() me: AuthUser) {
+    return { roles: this.rights.roles(me), sites: this.rights.sites(me), maxSitesPerUser: (await this.settings.get()).maxSitesPerUser, mail: this.mail.mode };
   }
 
   /** Personnes à qui confier une action corrective (superviseur, responsable HSE). */

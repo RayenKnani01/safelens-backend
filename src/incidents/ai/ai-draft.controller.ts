@@ -2,8 +2,10 @@ import { Body, Controller, HttpCode, Param, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, Roles } from '../../common/decorators';
 import { REPORTER_ROLES } from '../incident.enums';
-import { AcceptAiDraftDto } from './ai-draft.dto';
+import { IncidentsService } from '../incidents.service';
+import { AcceptAiDraftDto, EvacuationDto } from './ai-draft.dto';
 import { AiDraftService } from './ai-draft.service';
+import { AutoEvacuationService } from './auto-evacuation.service';
 
 @ApiTags('ai')
 @ApiBearerAuth()
@@ -24,5 +26,21 @@ export class AiDraftController {
   @HttpCode(200)
   accept(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: AcceptAiDraftDto) {
     return this.drafts.accept(user, id, dto);
+  }
+}
+
+@ApiTags('ai')
+@ApiBearerAuth()
+@Roles(...REPORTER_ROLES)
+@Controller('incidents/:id/evacuation')
+export class AutoEvacuationController {
+  constructor(private readonly evacuation: AutoEvacuationService, private readonly incidents: IncidentsService) {}
+
+  /** Annuler, lancer tout de suite, ou dire quel site évacuer. */
+  @Post()
+  @HttpCode(200)
+  async decide(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: EvacuationDto) {
+    await this.evacuation.decide(user, id, dto.action, dto.siteId);
+    return this.incidents.get(user, id);
   }
 }
