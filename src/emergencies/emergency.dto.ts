@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEnum, IsIn, IsMongoId, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsEnum, IsIn, IsMongoId, IsNumber, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { EmergencyKind } from './emergency.schema';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -11,6 +11,12 @@ export class PositionDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(0) accuracy?: number;
 }
 
+/** Place d'une issue de secours sur le plan du site, de 0 à 1. */
+export class ExitDto {
+  @ApiProperty() @IsNumber() @Min(0) @Max(1) x: number;
+  @ApiProperty() @IsNumber() @Min(0) @Max(1) y: number;
+}
+
 export class StartDto extends PositionDto {
   /** sos : « j'ai besoin d'aide » ; evacuation : un responsable fait sortir tout le monde. */
   @ApiProperty({ enum: ['sos', 'evacuation'] }) @IsIn(['sos', 'evacuation']) type: 'sos' | 'evacuation';
@@ -19,6 +25,7 @@ export class StartDto extends PositionDto {
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(300) message?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() drill?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsUUID() clientUuid?: string;
+  @ApiPropertyOptional({ type: [ExitDto], description: 'Issues à ne pas prendre' }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExitDto) avoid?: ExitDto[];
 }
 
 export class AnswerDto extends PositionDto {
@@ -29,6 +36,7 @@ export class AnswerDto extends PositionDto {
 export class DetailsDto {
   @ApiPropertyOptional({ enum: EmergencyKind }) @IsOptional() @IsEnum(EmergencyKind) kind?: EmergencyKind;
   @ApiPropertyOptional() @IsOptional() @Transform(trim) @IsString() @MaxLength(300) message?: string;
+  @ApiPropertyOptional({ type: [ExitDto], description: 'Issues à ne pas prendre' }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ExitDto) avoid?: ExitDto[];
 }
 
 export class CloseEmergencyDto {

@@ -181,6 +181,48 @@ describe('Emergencies', () => {
     await post('karim', '', { type: 'evacuation', siteId: String(site._id), drill: true }).expect(409);
   });
 
+  it('turns an SOS into an evacuation and calls everyone again', async () => {
+    const e = await sos();
+    expect(e.evacuate).toBe(false);
+    await post('amira', `/${e.id}/answer`, { status: 'safe' }).expect(200);
+    await post('amira', '', { type: 'evacuation', siteId: String(site._id) }).expect(403);
+    const d = (await post('karim', '', { type: 'evacuation', siteId: String(site._id), kind: 'fire' }).expect(201)).body;
+    expect(d).toMatchObject({ id: e.id, type: 'sos', evacuate: true, kind: 'fire', counts: { help: 1, waiting: 2, safe: 0 } });
+    expect((await inbox('amira'))[0]).toMatchObject({ title: `URGENCE · ${site.name} : évacuez` });
+    // Un second responsable ne relance pas tout : il précise.
+    const again = (await post('hse', '', { type: 'evacuation', siteId: String(site._id), message: 'sortir par le nord' }).expect(201)).body;
+    expect(again).toMatchObject({ id: e.id, message: 'sortir par le nord', kind: 'fire' });
+    expect(again.events.filter((x: any) => x.event === 'evacuation')).toHaveLength(1);
+  });
+
+  it('says which exits to avoid, at the start and later, and always leaves one', async () => {
+    const [a, b] = [{ kind: 'exit', label: 'Portail nord', x: 0.1, y: 0.2 }, { kind: 'exit', label: 'Portail sud', x: 0.8, y: 0.9 }];
+    await models.sites.updateOne({ _id: site._id }, { $set: { markers: [a, b, { kind: 'extinguisher', label: 'Bac 3', x: 0.5, y: 0.5 }] } }).exec();
+    const at = ({ x, y }: { x: number; y: number }) => ({ x, y });
+    const start = (avoid: object[]) => post('karim', '', { type: 'evacuation', siteId: String(site._id), avoid });
+    expect((await start([at(a), at(b)]).expect(400)).body.message).toBe('Laissez au moins une issue de secours');
+    await start([{ x: 2, y: 0 }]).expect(400);
+
+    // Une issue disparue du plan ne retarde pas une évacuation.
+    const e = (await start([at(b), { x: 0.3, y: 0.3 }]).expect(201)).body;
+    expect(e.avoid).toEqual([{ label: 'Portail sud', x: 0.8, y: 0.9 }]);
+    expect((await inbox('sami'))[0].body).toContain('N’utilisez pas : Portail sud');
+    expect((await http().get('/emergencies/active').set(as('sami'))).body[0].avoid).toHaveLength(1);
+
+    await post('sami', `/${e.id}/details`, { avoid: [at(a)] }).expect(403);
+    await post('karim', `/${e.id}/details`, { avoid: [{ x: 0.3, y: 0.3 }] }).expect(400);
+    const d = (await post('karim', `/${e.id}/details`, { avoid: [at(a)] }).expect(200)).body;
+    expect(d.avoid.map((x: any) => x.label)).toEqual(['Portail nord']);
+    expect(d.events[d.events.length - 1]).toMatchObject({ event: 'exits', comment: 'N’utilisez pas : Portail nord' });
+    expect((await inbox('sami'))[0]).toMatchObject({ title: `URGENCE · ${site.name} : les issues ont changé`, body: 'N’utilisez pas : Portail nord' });
+
+    const count = (await inbox('sami')).length;
+    await post('karim', `/${e.id}/details`, { avoid: [at(a)] }).expect(200); // rien de neuf : personne n'est dérangé
+    expect(await inbox('sami')).toHaveLength(count);
+    expect((await post('karim', `/${e.id}/details`, { avoid: [] }).expect(200)).body.avoid).toEqual([]);
+    expect((await inbox('sami'))[0].body).toBe('Toutes les issues sont ouvertes');
+  });
+
   it('adds the kind of danger and a better position afterwards', async () => {
     const e = await sos();
     await post('amira', `/${e.id}/details`, { kind: 'fire' }).expect(403);

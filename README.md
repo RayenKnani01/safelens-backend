@@ -110,8 +110,12 @@ before real use. `npm run seed:permits` adds four permits of the day for a demo.
 | `POST /emergencies/:id/answer` | anyone on the roll call | `safe`, `help` or `away` |
 | `POST /emergencies/:id/people/:userId` | managers of the site | answer for someone they have seen |
 | `POST /emergencies/:id/position · details` | the person · the author or a manager | better position, kind of danger |
+| `POST /emergencies` and `…/details` with `avoid: [{x, y}]` | managers of the site | exits of the site plan nobody must use; at least one stays open; everyone is told again when it changes |
 | `POST /emergencies/:id/remind · close` | managers of the site | the author can only close as a false alarm; a reason is required while someone is missing |
 | `GET /emergencies/sites`, `PATCH /emergencies/sites/:siteId` | managers | who is called and which phones ring; assembly point and site phone number |
+
+`evacuate` says whether everyone has to leave. An evacuation launched while an SOS is open turns that SOS into an evacuation: people who had
+answered "safe" are asked again. Phones that have DerrickSafe open ring and show the exits; a closed app stays silent.
 
 One emergency at a time per site: a second SOS joins the first one, and a real SOS ends a drill. People who have not answered are called again every
 2 minutes, 5 times at most. Positions of people are erased when it ends; only the place of the call for help is kept. Phone alerts (ntfy, top

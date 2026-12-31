@@ -10,12 +10,13 @@ import { decidesOn } from '../common/site-scope';
 import { NotificationKind } from '../notifications/notification.schema';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PhoneAlertsService } from '../notifications/phone-alerts.service';
+import { MarkerKind } from '../sites/site.schema';
 import { SitesService } from '../sites/sites.service';
 import { isUsable, UserDocument, userSiteIds } from '../users/user.schema';
 import { userRef, UserRef } from '../users/users.lookup';
 import { UsersService } from '../users/users.service';
-import { AnswerDto, CloseEmergencyDto, DetailsDto, PositionDto, SiteEmergencyDto, StartDto } from './emergency.dto';
-import { Emergency, EmergencyDocument, EmergencyKind, EmergencyPerson, PersonStatus as P, Position } from './emergency.schema';
+import { AnswerDto, CloseEmergencyDto, DetailsDto, ExitDto, PositionDto, SiteEmergencyDto, StartDto } from './emergency.dto';
+import { AvoidedExit, Emergency, EmergencyDocument, EmergencyKind, EmergencyPerson, PersonStatus as P, Position } from './emergency.schema';
 
 /** Rôles de terrain : ils peuvent lancer un SOS et comptent dans l'appel de leurs sites. */
 export const FIELD_ROLES = [Role.Inspector, Role.Supervisor, Role.HseManager];
@@ -42,6 +43,10 @@ export interface EmergencyResponse {
   id: string; reference: string; siteId: string; siteName: string | null; assemblyPoint: string; emergencyPhone: string;
   /** Quelqu'un a appelé à l'aide, ou un responsable fait évacuer. */
   type: 'sos' | 'evacuation'; drill: boolean; kind: EmergencyKind; message: string; active: boolean;
+  /** Tout le monde doit sortir ; faux pour un SOS seul. */
+  evacuate: boolean;
+  /** Issues à ne pas prendre, à leur place sur le plan du site. */
+  avoid: AvoidedExit[];
   startedBy: UserRef | null; startedAt: Date; position: Position | null;
   counts: Record<P, number> & { total: number };
   /** Ma réponse ; null si je ne suis pas dans l'appel. */
@@ -95,10 +100,12 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     const drill = dto.drill === true;
     if ((!sos || drill) && !this.leads(user, siteId)) throw new ForbiddenException('Seul un responsable du site peut lancer une évacuation ou un exercice');
 
+    const avoid = await this.exitsToAvoid(siteId, dto.avoid, false);
+
     const current = await this.emergencies.findOne({ siteId: new Types.ObjectId(siteId), active: true }).exec();
     if (current) {
       if (drill) throw new ConflictException(current.drill ? 'Un exercice est déjà en cours sur ce site' : 'Une vraie alerte est en cours sur ce site');
-      if (!current.drill) return this.join(current, user, dto);
+      if (!current.drill) return sos ? this.join(current, user, dto) : this.evacuateNow(current, user, dto, avoid);
       // Un vrai danger pendant un exercice : l'exercice s'arrête, tout le monde est rappelé.
       await this.finish(String(current._id), null, 'interrupted', 'Vraie alerte pendant l’exercice');
     }
@@ -114,9 +121,9 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     try {
       doc = await this.emergencies.create({
         reference: await this.nextReference(now.getFullYear()), siteId: new Types.ObjectId(siteId), drill,
-        kind: dto.kind ?? EmergencyKind.Unknown, message: dto.message ?? '', active: true, startedBy: me, startedAt: now,
+        kind: dto.kind ?? EmergencyKind.Unknown, message: dto.message ?? '', avoid, evacuate: !sos, active: true, startedBy: me, startedAt: now,
         position: sos ? position : null, people,
-        events: [{ event: sos ? 'sos' : drill ? 'drill' : 'evacuation', at: now, by: me, target: null, comment: dto.message ?? '' }],
+        events: [{ event: sos ? 'sos' : drill ? 'drill' : 'evacuation', at: now, by: me, target: null, comment: [dto.message, avoidText(avoid)].filter(Boolean).join(' · ') }],
         reminders: 0, remindedAt: now, clientUuid: dto.clientUuid ?? null,
       });
     } catch (e) {
@@ -124,7 +131,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
       if ((e as { code?: number }).code !== 11000) throw e;
       const first = await this.emergencies.findOne({ siteId: new Types.ObjectId(siteId), active: true }).exec();
       if (!first) throw e;
-      return this.join(first, user, dto);
+      return sos ? this.join(first, user, dto) : this.evacuateNow(first, user, dto, avoid);
     }
     await this.announce(doc, user.id);
     return this.detail(doc, user);
@@ -132,9 +139,26 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
 
   /** Une alerte existe déjà sur ce site : la personne y est ajoutée comme ayant besoin d'aide. */
   private async join(current: EmergencyDocument, user: AuthUser, dto: StartDto): Promise<EmergencyDetail> {
-    if (dto.type === 'evacuation') return this.detail(current, user);
     // La position peut désigner un site où elle ne travaille pas d'habitude : elle entre quand même dans l'appel.
     return this.setStatus(user, String(current._id), user.id, { ...pick(dto), status: 'help', note: dto.message }, false, true);
+  }
+
+  /** Quelqu'un a déjà appelé à l'aide sur ce site : l'alerte devient une évacuation, et tout le monde est rappelé. */
+  private async evacuateNow(current: EmergencyDocument, user: AuthUser, dto: StartDto, avoid: AvoidedExit[]): Promise<EmergencyDetail> {
+    const id = String(current._id);
+    // Évacuation déjà en cours : un second responsable peut seulement la préciser.
+    if (mustLeave(current)) return dto.kind || dto.message || avoid.length ? this.describe(user, id, { kind: dto.kind, message: dto.message, avoid: avoid.length ? avoid : undefined }) : this.detail(current, user);
+    const doc = await this.change(id, user, (d) => {
+      const now = new Date();
+      Object.assign(d, { evacuate: true, avoid, reminders: 0, remindedAt: now });
+      if (dto.kind && dto.kind !== EmergencyKind.Unknown) d.kind = dto.kind;
+      if (dto.message) d.message = dto.message;
+      // « En sécurité » répondait au SOS, pas à l'ordre de sortir.
+      for (const p of d.people) if (p.status === P.Safe) Object.assign(p, { status: P.Waiting, at: null, by: null, note: '' });
+      this.event(d, 'evacuation', user.id, null, [dto.message, avoidText(avoid)].filter(Boolean).join(' · '), now);
+    });
+    await this.announce(doc, user.id);
+    return this.detail(doc, user);
   }
 
   /** Site indiqué, sinon le plus proche de la position, sinon le seul site de la personne. */
@@ -154,6 +178,19 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     throw new BadRequestException({ statusCode: 400, code: 'site_needed', message: 'Indiquez le site' });
   }
 
+  /**
+   * Les issues doivent être celles du plan, et il en reste toujours au moins une à proposer.
+   * Au départ d'une alerte (`strict` faux), une issue enlevée du plan entre-temps ne retarde pas l'évacuation.
+   */
+  private async exitsToAvoid(siteId: string, spots: ExitDto[] | undefined, strict = true): Promise<AvoidedExit[]> {
+    if (!spots?.length) return [];
+    const exits = ((await this.sites.find(siteId)).markers ?? []).filter((m) => m.kind === MarkerKind.Exit);
+    const avoid = exits.filter((m) => spots.some((s) => sameSpot(s, m)));
+    if (strict && spots.some((s) => !exits.some((m) => sameSpot(s, m)))) throw new BadRequestException('Cette issue n’est plus sur le plan : rechargez la page');
+    if (exits.length && avoid.length === exits.length) throw new BadRequestException('Laissez au moins une issue de secours');
+    return avoid.map((m) => ({ label: m.label ?? '', x: m.x, y: m.y }));
+  }
+
   /** Personnes qui travaillent sur ce site. */
   private async staff(siteId: string): Promise<UserDocument[]> {
     return (await this.users.list()).filter((u) => isUsable(u) && FIELD_ROLES.includes(u.role) && userSiteIds(u).includes(siteId));
@@ -162,12 +199,12 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
   private async announce(doc: EmergencyDocument, exceptUserId: string) {
     const by = (await this.users.findById(exceptUserId))?.fullName ?? '';
     const where = this.sites.name(String(doc.siteId)) ?? 'votre site';
-    const sos = doc.events[0].event === 'sos';
+    const sos = !mustLeave(doc);
     const everyone = [...doc.people.map((p) => p.userId), ...(await this.watchers(doc.siteId))];
     await this.notifications.notify(everyone, {
       kind: doc.drill ? NotificationKind.EmergencyDrill : NotificationKind.EmergencyStarted, targetId: doc._id,
       title: doc.drill ? `EXERCICE · ${where} : répondez à l’appel` : sos ? `SOS · ${where} : ${by} a besoin d’aide` : `URGENCE · ${where} : évacuez`,
-      body: [doc.kind === EmergencyKind.Unknown ? '' : KIND_TEXT[doc.kind], doc.message, 'Dites si vous êtes en sécurité.'].filter(Boolean).join(' · '),
+      body: [doc.kind === EmergencyKind.Unknown ? '' : KIND_TEXT[doc.kind], doc.message, avoidText(doc.avoid), 'Dites si vous êtes en sécurité.'].filter(Boolean).join(' · '),
     }, exceptUserId);
   }
 
@@ -234,19 +271,27 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
 
   /** Nature du danger, précisée après coup : l'alerte part d'abord. */
   async describe(user: AuthUser, id: string, dto: DetailsDto): Promise<EmergencyDetail> {
-    let changed = false;
+    let changed = false, moved = false;
+    const avoid = dto.avoid && (await this.exitsToAvoid(String((await this.load(id, user)).siteId), dto.avoid));
     const doc = await this.change(id, user, (d) => {
       if (String(d.startedBy) !== user.id && !this.leads(user, d.siteId)) throw new ForbiddenException('Réservé à l’auteur de l’alerte et aux responsables');
       changed = (dto.kind !== undefined && dto.kind !== d.kind) || (dto.message !== undefined && dto.message !== d.message);
+      moved = !!avoid && (avoid.length !== (d.avoid ?? []).length || avoid.some((a) => !d.avoid.some((b) => sameSpot(a, b))));
+      if (moved) {
+        if (!this.leads(user, d.siteId)) throw new ForbiddenException('Réservé aux responsables du site');
+        d.avoid = avoid!;
+        this.event(d, 'exits', user.id, null, avoidText(avoid!) || 'Toutes les issues sont ouvertes');
+      }
       if (!changed) return;
       if (dto.kind !== undefined) d.kind = dto.kind;
       if (dto.message !== undefined) d.message = dto.message;
       this.event(d, 'details', user.id, null, [KIND_TEXT[d.kind], d.message].filter(Boolean).join(' · '));
     });
-    if (changed) {
+    if (changed || moved) {
       await this.notifications.notify([...doc.people.filter((p) => p.status !== P.Away).map((p) => p.userId), ...(await this.watchers(doc.siteId))], {
         kind: doc.drill ? NotificationKind.EmergencyDrill : NotificationKind.EmergencyStarted, targetId: doc._id,
-        title: `${doc.drill ? 'EXERCICE' : 'URGENCE'} · ${this.sites.name(String(doc.siteId)) ?? 'votre site'} : ${KIND_TEXT[doc.kind].toLowerCase()}`, body: doc.message,
+        title: `${doc.drill ? 'EXERCICE' : 'URGENCE'} · ${this.sites.name(String(doc.siteId)) ?? 'votre site'} : ${moved && !changed ? 'les issues ont changé' : KIND_TEXT[doc.kind].toLowerCase()}`,
+        body: [doc.message, moved && !doc.avoid.length ? 'Toutes les issues sont ouvertes' : avoidText(doc.avoid)].filter(Boolean).join(' · '),
       }, user.id);
     }
     return this.detail(doc, user);
@@ -400,6 +445,7 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
     return {
       id: String(d._id), reference: d.reference, siteId: String(d.siteId), siteName: this.sites.name(String(d.siteId)), ...site,
       type: d.events[0]?.event === 'sos' ? 'sos' : 'evacuation', drill: d.drill, kind: d.kind, message: d.message, active: d.active,
+      evacuate: mustLeave(d), avoid: (d.avoid ?? []).map((a) => ({ label: a.label, x: a.x, y: a.y })),
       startedBy: userRef(names, d.startedBy), startedAt: d.startedAt, position: plain(d.position),
       counts: { waiting: count(P.Waiting), safe: count(P.Safe), help: count(P.Help), away: count(P.Away), total: d.people.length },
       mine: d.people.find((p) => String(p.userId) === user.id)?.status ?? null, reminders: d.reminders,
@@ -430,6 +476,11 @@ export class EmergenciesService implements OnApplicationBootstrap, OnModuleDestr
 
 const person = (userId: unknown): EmergencyPerson => ({ userId: userId as Types.ObjectId, status: P.Waiting, at: null, by: null, note: '', position: null });
 const pick = (dto: PositionDto): PositionDto => ({ lat: dto.lat, lng: dto.lng, accuracy: dto.accuracy });
+/** Les alertes d'avant ce champ : tout ce qui n'a pas commencé par un SOS était une évacuation. */
+const mustLeave = (d: EmergencyDocument) => !!d.evacuate || d.events[0]?.event !== 'sos';
+const sameSpot = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.abs(a.x - b.x) < 1e-4 && Math.abs(a.y - b.y) < 1e-4;
+/** « N’utilisez pas : Escalier 3 ». */
+const avoidText = (l: AvoidedExit[] | undefined) => (l?.length ? `N’utilisez pas : ${l.map((a) => a.label || 'issue barrée sur le plan').join(', ')}` : '');
 const plain = (p: Position | null | undefined): Position | null => (p ? { lat: p.lat, lng: p.lng, accuracy: p.accuracy ?? null, at: p.at } : null);
 
 function toPosition(dto: PositionDto, at: Date): Position | null {
