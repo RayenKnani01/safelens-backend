@@ -17,6 +17,13 @@ describe('Règle d’évacuation automatique', () => {
     expect(ask({ type: 'leak', severity: 'critical', said: 'grosse fuite d’huile' })).toBe('other');
   });
 
+  it('reconnaît du gaz qui s’échappe même mal rangé par l’analyse, pas une bouteille de gaz', () => {
+    for (const said of ['forte odeur de gaz près du compresseur', 'there is a gas leak', 'ريحة غاز قوية']) for (const type of ['smoke', 'other', 'spill']) expect([said, type, ask({ said, type, severity: 'high' })]).toEqual([said, type, 'gas']);
+    expect(ask({ type: 'other', said: 'une bouteille de gaz est mal attachée' })).toBeNull();
+    expect(ask({ type: 'ppe', said: 'sans masque malgré une odeur de gaz' })).toBeNull();
+    expect(ask({ type: 'smoke', said: 'fumée noire au-dessus du bac' })).toBe('fire');
+  });
+
   it('sans note vocale, demande une flamme ou une fumée nette sur la photo', () => {
     const photo = (label: string, confidence: number) => ask({ said: '', labels: [{ label, confidence }] });
     expect(photo('fire', 0.8)).toBe('fire');

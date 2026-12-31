@@ -5,6 +5,8 @@ import { IncidentType, Severity } from '../incident.enums';
 const words = (list: string) => new RegExp(`(?<!\\p{L})(?:${list})(?!\\p{L})`, 'giu');
 /** Mots du gaz, en français, en anglais et en arabe (écriture tunisienne comprise ; l'arabe colle l'article au mot). */
 const GAS = new RegExp(`${words('gaz|gas|h2s|gpl|gnl|butane|propane|m[ée]thane').source}|غاز|ڨاز|قاز`, 'iu');
+/** Du gaz qui s'échappe, dit en toutes lettres : l'analyse le range parfois dans « fumée » ou « autre ». */
+const GAS_OUT = /(?<!\p{L})(odeurs?|fuites?|nuage|[ée]manations?|smell|leak)( forte)?( de| du| of)? (gaz|gas|h2s)(?!\p{L})|(?<!\p{L})(gas|h2s) (leak|smell|cloud)(?!\p{L})|(رائحة|ريحة|تسرب|تسريب) (ال)?(غاز|ڨاز|قاز)/iu;
 /** Le danger est maîtrisé, sauf si une négation précède : « pas encore éteint ». */
 const DONE = words('[ée]teinte?s?|ma[iî]tris[ée]e?s?|sous contr[oô]le|extinguished|put out|under control|تم إطفاء|طفات|تحت السيطرة');
 const NOT = /(?<!\p{L})(pas|non|jamais|not|never|isn['’]t|wasn['’]t|ما|ماهيش|لم|غير|ليست?)(\s+\p{L}+){0,2}\s*$/iu;
@@ -24,7 +26,9 @@ export function dangerToEvacuate(i: { type: string; severity: string | null; lab
   // Sans note vocale, une seule photo décide : il faut que la flamme ou la fumée y soit nette.
   const seen = (label: string) => i.labels.some((d) => d.label === label && d.confidence >= 0.5);
   const told = i.said.trim().length > 0;
+  const gasOut = GAS_OUT.test(i.said);
   if (i.type === IncidentType.Fire) return told || seen('fire') || seen('smoke') ? EmergencyKind.Fire : null;
+  if (gasOut && [IncidentType.Smoke, IncidentType.Leak, IncidentType.Spill, IncidentType.Other].includes(i.type as IncidentType)) return EmergencyKind.Gas;
   if (i.type === IncidentType.Smoke) return told || seen('smoke') || seen('fire') ? EmergencyKind.Fire : null;
   if (i.type === IncidentType.Leak) {
     if (GAS.test(`${i.said} ${i.written}`)) return EmergencyKind.Gas;
